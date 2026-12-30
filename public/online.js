@@ -21,11 +21,17 @@
       async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; return { exists: !!d.stand, data: () => d.stand }; },
       async set(v) { const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.fehler) throw d; }
     },
-    begin(g) { g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); },
+    begin(g) { g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
+    tick(g) {
+      const p = Math.floor(g.t / 15); if (p <= g.puls || g.over) return; g.puls = p;
+      const b = { p_sek: Math.floor(g.t), p_kills: g.kills, p_n: g.n };
+      g.kette = g.kette.then(() => g.lauf).then(id => id && rpc('puls', { ...T(), p_lauf: id, ...b })).catch(() => {});
+    },
     async end(g, t) {
+      await Promise.race([g.kette, new Promise(r => setTimeout(r, 4000))]);
       const id = await g.lauf; if (!id) return 'Ohne Verbindung gestartet, zählt nicht für den Highscore.';
       for (let i = 0; i < 3; i++) {
-        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t }); return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '.'; }
+        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t, p_kills: g.kills }); return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '.'; }
         catch (e) { await new Promise(r => setTimeout(r, 1500)); }
       }
       return 'Keine Verbindung, der Highscore wurde nicht übertragen.';
@@ -47,9 +53,11 @@
   addEventListener('DOMContentLoaded', () => {
     D('score').onclick = KF.board;
     D('bback').onclick = () => { D('board').hidden = true; D('hub').hidden = false; };
-    D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
+    D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(e => { if (!e || e.fehler !== 'veraltet') throw e; }); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
     D('weg').onclick = () => { D('del').hidden = !D('del').hidden; D('dpw').focus(); };
     D('del').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
+    D('pwneu').onclick = () => { D('pwf').hidden = !D('pwf').hidden; D('pa').focus(); };
+    D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;
     D('login').hidden = false;
     D('login').addEventListener('keydown', e => e.stopPropagation());

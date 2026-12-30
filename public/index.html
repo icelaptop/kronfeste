@@ -89,7 +89,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #board table{width:100%;border-collapse:collapse}#board th{text-align:left;font-size:14px;padding:4px 8px}#board td{padding:11px 8px;background:var(--paper);border-bottom:3px solid #f6d3a0;overflow-wrap:anywhere}
 #board td:first-child{font-family:"Lilita One";border-radius:10px 0 0 10px;width:52px}#board td:last-child{border-radius:0 10px 10px 0}#board :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap}
 #board tr:nth-child(-n+3) td:first-child{background:var(--gold)}#board .ich td{background:var(--wine)!important;color:#fff}
-#acc{margin-top:22px;display:grid;gap:10px}#acc p{margin:0}#acc>div{display:flex;gap:10px;flex-wrap:wrap}#acc a,#login a{color:var(--wine)}#del{display:grid;gap:8px}
+#acc{margin-top:22px;display:grid;gap:10px}#acc p{margin:0}#acc>div{display:flex;gap:10px;flex-wrap:wrap}#acc a,#login a{color:var(--wine)}#del,#pwf{display:grid;gap:8px}
 #login{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a162640;overflow:auto}
 #lform{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}
 #lform h2{font-size:32px;line-height:1.05;margin:0;text-align:center}#lform p{margin:0}#lmsg:not(:empty),#dmsg:not(:empty){color:#a3262f}
@@ -97,7 +97,8 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <div id="board" hidden><header><div><h2>Highscore</h2><p id="bi"></p></div><button id="bback">Zur Burg</button></header><main>
   <table><thead><tr><th>Platz</th><th>Spieler</th><th>Belagerung</th><th>Gebiete</th></tr></thead><tbody id="rows"></tbody></table>
-  <section id="acc"><p id="konto"></p><div><button id="raus">Abmelden</button><button id="weg">Konto löschen</button></div>
+  <section id="acc"><p id="konto"></p><div><button id="raus">Abmelden</button><button id="pwneu">Passwort ändern</button><button id="weg">Konto löschen</button></div>
+  <form id="pwf" hidden><label>Bisheriges Passwort<input id="pa" type="password" maxlength="72" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="pn" type="password" maxlength="72" autocomplete="new-password"></label><p id="pmsg" role="status"></p><button>Passwort speichern</button></form>
   <form id="del" hidden><label>Passwort zur Bestätigung<input id="dpw" type="password" autocomplete="current-password"></label><p id="dmsg"></p><button>Konto und Spielstand endgültig löschen</button></form>
   <p><a href="recht.html">Impressum und Datenschutz</a></p></section></main></div>
 <div id="login" hidden><form id="lform"><h2>Willkommen in der Kronfeste</h2><p>Wähl einen Nicknamen für den Highscore. Jeder Name wird nur einmal vergeben.</p>

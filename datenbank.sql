@@ -233,3 +233,122 @@ alter default privileges revoke execute on functions from public;
 alter default privileges in schema public revoke execute on functions from anon, authenticated;
 revoke execute on all functions in schema kf from public, anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- Prüfung der Rekorde und Gebiete
+alter table kf.spieler add column if not exists geb_am timestamptz not null default now();
+alter table kf.spieler add column if not exists auffaellig text not null default '';
+alter table kf.lauf add column if not exists pulse int not null default 0;
+alter table kf.lauf add column if not exists sek int not null default 0;
+alter table kf.lauf add column if not exists kills int not null default 0;
+alter table kf.lauf add column if not exists ungueltig boolean not null default false;
+
+create or replace function kf.markieren(p bigint, grund text) returns void language sql set search_path='' as $$
+  update kf.spieler set auffaellig = trim(auffaellig||' '||grund) where id=p and position(grund in auffaellig)=0 $$;
+create or replace function kf.stufe(s jsonb, k text) returns int language sql immutable set search_path='' as $$
+  select case when coalesce(s->'b'->>k,'') ~ '^[0-9]{1,3}$' then greatest(1,(s->'b'->>k)::int) else 1 end $$;
+create or replace function kf.summe(s jsonb) returns int language sql immutable set search_path='' as $$
+  select kf.stufe(s,'burg')+kf.stufe(s,'kas')+kf.stufe(s,'schm')+kf.stufe(s,'sch')+kf.stufe(s,'mine')+kf.stufe(s,'held') $$;
+create or replace function kf.baukosten(s jsonb) returns numeric language sql immutable set search_path='' as $$
+  select (select coalesce(sum(120*power(i,1.7)),0) from generate_series(1,kf.stufe(s,'burg')-1) i)
+       + (select coalesce(sum(45*power(i,1.35)),0) from unnest(array['kas','schm','sch','mine','held']) k, generate_series(1,kf.stufe(s,k)-1) i) $$;
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 12000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  l := (p_stand->>'L')::int;
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+  end if;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5));
+  update kf.spieler set stand=p_stand, zuletzt=now(), gebiete=gebiete+plus,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if l-1-a.gebiete-plus > 15 then perform kf.markieren(i,'gebiete'); end if;
+  return json_build_object('ok',true);
+end $$;
+
+create or replace function public.kf_start(p_token text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); u uuid := gen_random_uuid();
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  insert into kf.lauf(id,spieler) values(u,i) on conflict(spieler) do update
+    set id=u, start=now(), pulse=0, sek=0, kills=0, ungueltig=false;
+  return json_build_object('lauf',u);
+end $$;
+
+create or replace function public.kf_puls(p_token text, p_lauf uuid, p_sek int, p_kills int, p_n int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select * into r from kf.lauf where id=p_lauf and spieler=i for update;
+  if r.id is null then return json_build_object('fehler','lauf'); end if;
+  if p_sek is null or p_kills is null or p_n is null or p_n < 1 or p_sek <= r.sek or p_kills < r.kills
+     or p_sek > extract(epoch from now()-r.start)+3 or p_kills-r.kills > 25*(p_sek-r.sek)+60 then
+    update kf.lauf set ungueltig=true where id=r.id;
+  else
+    update kf.lauf set pulse=pulse+1, sek=p_sek, kills=p_kills where id=r.id;
+  end if;
+  return json_build_object('ok',true);
+end $$;
+
+drop function if exists public.kf_ende(text,uuid,int);
+create or replace function public.kf_ende(p_token text, p_lauf uuid, p_sek int, p_kills int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf; a kf.spieler; neu boolean; platz int; k numeric; soll int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  delete from kf.lauf where id=p_lauf and spieler=i returning * into r;
+  if r.id is null or p_sek is null or p_kills is null or p_sek < 1 or p_sek > 400 then return json_build_object('fehler','lauf'); end if;
+  select * into a from kf.spieler where id=i for update;
+  k := (kf.stufe(a.stand,'kas')+kf.stufe(a.stand,'schm')+kf.stufe(a.stand,'sch')+kf.stufe(a.stand,'held'))/4.0;
+  if kf.baukosten(a.stand) > 3000 + (8+3*a.gebiete)*extract(epoch from now()-a.erstellt) then
+    perform kf.markieren(i,'burg'); k := 1; end if;
+  soll := floor((p_sek-1)/15);
+  if r.ungueltig or p_sek < r.sek or p_kills < r.kills or p_kills-r.kills > 25*(p_sek-r.sek)+60
+     or p_sek > extract(epoch from now()-r.start)+3 or p_sek > 230+25*ln(k) or (soll >= 2 and r.pulse = 0) then
+    perform kf.markieren(i,'rekord'); return json_build_object('fehler','lauf'); end if;
+  if p_sek > 190+22*ln(k) then perform kf.markieren(i,'hoch'); end if;
+  if r.pulse < 0.6*soll then perform kf.markieren(i,'luecken'); end if;
+  if p_sek > 60 and p_kills < 3*p_sek then perform kf.markieren(i,'wenigkills'); end if;
+  update kf.spieler set rekord=p_sek, rekord_am=now() where id=i and rekord < p_sek; neu := found;
+  select 1+count(*) into platz from kf.spieler x, kf.spieler m where m.id=i and x.id<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.rekord_am<m.rekord_am));
+  return json_build_object('neu',neu,'platz',platz);
+end $$;
+
+create or replace function public.kf_passwort(p_token text, p_alt text, p_neu text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); s kf.spieler;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select * into s from kf.spieler where id=i for update;
+  if p_neu is null or length(p_neu) < 8 or octet_length(p_neu) > 72 or lower(p_neu)=lower(s.nick) then return json_build_object('fehler','passwort'); end if;
+  if s.gesperrt_bis > now() then return json_build_object('fehler','gesperrt'); end if;
+  if s.pw <> extensions.crypt(left(coalesce(p_alt,''),72), s.pw) then
+    update kf.spieler set fehlversuche = case when s.fehlversuche >= 9 then 0 else s.fehlversuche+1 end,
+      gesperrt_bis = case when s.fehlversuche >= 9 then now()+interval '15 minutes' end where id=i;
+    return json_build_object('fehler','falsch'); end if;
+  update kf.spieler set pw=extensions.crypt(p_neu, extensions.gen_salt('bf',10)), fehlversuche=0 where id=i;
+  delete from kf.sitzung where spieler=i and hash<>extensions.digest(p_token,'sha256');
+  return json_build_object('ok',true);
+end $$;
+
+-- Nur für den Betreiber im SQL Editor: select * from kf.pruefliste;  select kf.rekord_entfernen('Nickname');
+create or replace view kf.pruefliste with (security_invoker=true) as
+  select nick, rekord, gebiete, auffaellig, erstellt, zuletzt from kf.spieler where auffaellig<>'' order by rekord desc;
+create or replace function kf.rekord_entfernen(p_nick text) returns text language sql set search_path='' as $$
+  update kf.spieler set rekord=0, rekord_am=null, auffaellig='' where lower(nick)=lower(p_nick) returning 'Rekord entfernt: '||nick $$;
+
+revoke all on all tables in schema kf from public, anon, authenticated;
+revoke execute on all functions in schema kf from public, anon, authenticated;
+revoke execute on function public.kf_puls(text,uuid,int,int,int), public.kf_ende(text,uuid,int,int), public.kf_passwort(text,text,text) from public;
+grant execute on function public.kf_puls(text,uuid,int,int,int), public.kf_ende(text,uuid,int,int), public.kf_passwort(text,text,text) to anon, authenticated;
+notify pgrst, 'reload schema';

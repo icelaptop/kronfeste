@@ -19,7 +19,7 @@ function status(s){CL.st=s;const e=$('saved');if(e)e.textContent={load:'Spielsta
 async function push(){
   if(!CL.ready||CL.busy||!CL.dirty)return;
   CL.busy=true;CL.dirty=false;status('busy');let ok=true;
-  try{await CL.doc.set(JSON.parse(JSON.stringify(S)))}catch(e){ok=false;CL.dirty=true}
+  try{await CL.doc.set(JSON.parse(JSON.stringify(S)))}catch(e){ok=false;CL.dirty=true;if(e&&e.fehler==='veraltet'){CL.busy=CL.dirty=false;return pull()}}
   CL.busy=false;status(ok?'ok':'err');
   if(CL.dirty)setTimeout(push,ok?0:5000);
 }
@@ -113,8 +113,8 @@ function skill(g){
   if(g.cool>0||g.over)return;g.cool=20;g.sk++;g.hs=1;const h=g.hero;snd('skill');
   if(h===0){const d=power(g)*g.hp;for(const e of g.en)if(e.z<75){e.hp-=d*.8;if(e.hp<=0)kill(g,e)}g.en=g.en.filter(e=>e.hp>0);for(const o of g.boss)o.hp-=d*2.5;
     for(let i=0;i<26;i++)fx(g,{k:'f',x:R(-.5,.5),z:R(6,75),life:R(.4,1)});g.shake=1}
-  if(h===1)g.storm=5*g.hp;
-  if(h===2)g.frost=4*g.hp;
+  if(h===1)g.storm=Math.min(12,5*g.hp);
+  if(h===2)g.frost=Math.min(8,4*g.hp);
 }
 function crack(g,i){g.crates++;
   const q=g.q[i],s=q.shift(),x=i?.76:-.76,n=q[q.length-1].i+1,m=i?slotR(n):slotL(n);m.max=m.hp;q.push(m);g.sl[i]=1;
@@ -586,7 +586,7 @@ function frame(ms){
     if(mode==='play'){
       const k=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0);if(k)G.tx=clamp(G.tx+k*2.4*dt,-.8,.8);
       acc+=dt;while(acc>=1/60){step(G,1/60);acc-=1/60}
-      hud();if(G.over){endT+=dt;if(endT>1.2)finish()}else if(G.pick)choose();
+      if(G.mode==='endlos')KF.tick(G);hud();if(G.over){endT+=dt;if(endT>1.2)finish()}else if(G.pick)choose();
     }
     if(mode!=='pause'&&mode!=='wahl'){for(const f of G.fx)f.a+=dt;G.fx=G.fx.filter(f=>f.a<f.life)}
     if(G)draw(G,mode==='pause'||mode==='wahl'?0:now);
