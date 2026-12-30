@@ -1,0 +1,27 @@
+/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
+var VERLAUF=[
+  ['1.9.0','Heldenturm und Tagesaufgaben',['Neues Minispiel Heldenturm: Räume in kluger Reihenfolge erobern, bis dein Held stärker ist als der Boss. Es gibt endlos viele Türme.','Turm des Tages und Tagesschlacht: Alle spielen unter denselben Bedingungen, mit eigenen Ranglisten.','Dieser Versionsverlauf. Du findest ihn jederzeit in den Einstellungen.']],
+  ['1.8.0','Neue Gebiete 21 bis 40',['20 Gebiete mit Kristallhöhle und Meeresküste, dazu Kristalldrache und Riesenkrake.','Ab Gebiet 21 wird es schwieriger, und es gelten zwei Sonderregeln zugleich.','Neuer Held Orik ab Burg Stufe 8.','Drei neue Ränge: Drachenreiter, Sturmkaiser und Unsterblicher.']],
+  ['1.7.0','Porträts und Ränge',['Dein Profilbild wächst mit deinem Ruhm, vom Bauern bis zur Legende.','Jedes Gebiet und jeder Stern bringt 1 Ruhm.']],
+  ['1.6.2','Sonderregeln besser erklärt',['Die Sonderregel steht während der ganzen Schlacht oben, der Wind ist beschriftet.']],
+  ['1.6.1','Profil und Teilen',['Eigenes Profil neben den Einstellungen.','Belagerungsergebnisse lassen sich als Bild mit Text teilen.']],
+  ['1.6.0','Mehr Abwechslung',['Gebiete 11 bis 20 mit Wüste, Geisterwald, zwei neuen Bossen und Sonderregeln.','Geführte erste Schlacht für neue Spieler.','Musik für Burg und Kampf, getrennt abschaltbar.','Fehler direkt im Spiel melden.']],
+  ['1.5.0','Sterne im Highscore',['Der Highscore zeigt die Summe deiner Sterne.','Trefferzähler im Angriff.']],
+  ['1.4.1','Stoppuhr',['Im Angriff siehst du, wie nah du an den 64 Sekunden bist.']],
+  ['1.4.0','Als Gast spielen',['Sofort losspielen ohne Konto. Beim Registrieren wird der Spielstand übernommen.']],
+  ['1.3.0','Wochenwertung',['Eigene Rangliste für jede Woche.','Wiederherstellungscode für ein vergessenes Passwort.','Hinweis, sobald es eine neue Version gibt.']],
+  ['1.0.0','Kronfeste geht online',['Burg ausbauen, Gebiete erobern, Belagerung überstehen.','Konto mit Nickname, Spielstand auf allen Geräten und Highscore.','Drei Helden, Landkarte mit Sternen und Tagesaufgaben.']]
+];
+var VK='kronfeste_version',alt3=(a,b)=>{a=a.split('.').map(Number);b=b.split('.').map(Number);for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]<b[i];return false};
+function verlaufZeigen(){
+  const L=document.getElementById('vliste');L.textContent='';
+  for(const [v,t,p] of VERLAUF){const s=document.createElement('section'),h=document.createElement('h3'),k=document.createElement('small'),u=document.createElement('ul');k.textContent='Version '+v;h.textContent=t;for(const x of p){const l=document.createElement('li');l.textContent=x;u.append(l)}s.append(k,h,u);L.append(s)}
+  document.getElementById('verlauf').hidden=false;document.getElementById('verlauf').scrollTop=0;
+}
+/* Einmal nach dem Laden einer neuen Fassung zeigen, was dazugekommen ist. Neue Spieler sehen das nicht. */
+function neuigkeit(){
+  let v=null;try{v=localStorage.getItem(VK);localStorage.setItem(VK,KF_VERSION)}catch(e){return false}
+  if(v===KF_VERSION||(!v&&S.L<2))return false;
+  const n=VERLAUF.filter(x=>alt3(v||'1.8.0',x[0]));if(!n.length)return false;
+  card('Neu in Version '+KF_VERSION,n[0][2][0]+(n.length>1?' Außerdem neu: '+n.slice(1,4).map(x=>x[1]).join(', ')+'.':''),[['Alles klar',shut,M],['Alle Änderungen ansehen',()=>{shut();verlaufZeigen()}]]);return true;
+}

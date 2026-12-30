@@ -107,8 +107,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;min-height:48px;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:#fff;color:var(--ink);width:100%;user-select:text;-webkit-user-select:text}
 </style>
 <div id="board" hidden><header><div><h2>Highscore</h2><p id="bi"></p></div><button id="bback">Zur Burg</button></header><main>
-  <div id="tabs"><button id="tg" class="main">Gesamt</button><button id="tw">Diese Woche</button></div>
-  <table><thead><tr><th>Platz</th><th>Spieler</th><th>Zeit</th><th>Gebiete</th><th>Sterne</th></tr></thead><tbody id="rows"></tbody></table>
+  <div id="tabs"><button id="tg" class="main">Gesamt</button><button id="tw">Diese Woche</button><button id="tt">Turm heute</button><button id="ts">Schlacht heute</button></div>
+  <table><thead><tr id="thr"></tr></thead><tbody id="rows"></tbody></table>
 </main></div>
 <div id="login" hidden><form id="lform"><h2>Willkommen in der Kronfeste</h2><p>Mit Konto kommst du in den Highscore und spielst auf jedem Gerät weiter. Als Gast kannst du sofort loslegen.</p>
   <label>Nickname<input id="nick" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
@@ -117,6 +117,9 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
   <button type="button" class="main" id="reg">Neu registrieren</button><button>Anmelden</button><button type="button" id="gast">Als Gast spielen</button><button type="button" class="link" id="vergessen">Passwort vergessen?</button><p><a href="recht.html">Impressum und Datenschutz</a></p></form><form id="rform" hidden><h2>Neues Passwort setzen</h2><label>Nickname<input id="rn" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label><label>Wiederherstellungscode<input id="rc" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="rp" type="password" maxlength="72" autocomplete="new-password"></label><p id="rmsg" role="status"></p><button class="main">Passwort setzen</button><button type="button" class="link" id="rback">Zurück</button></form></div>
 
 <div id="codebox" hidden><div><h2>Dein Wiederherstellungscode</h2><p>Heb ihn gut auf. Nur damit kommst du bei vergessenem Passwort wieder in dein Konto. Er wird nur jetzt angezeigt.</p><p id="codetxt"></p><button id="codecp">Kopieren</button><button class="main" id="codeok">Ich habe ihn notiert</button></div></div>
+
+<div id="turm" hidden><header><div><h2 id="tuti"></h2><p id="tuin" role="status"></p></div><button id="tuzu">Zur Burg</button></header><div id="raeume"></div><div id="tfuss"><img id="theld" alt="Dein Held"><b id="tkraft"></b><button id="tzur">Zurück</button><button id="tneu">Neu</button></div></div>
+<div id="verlauf" hidden><header><div><h2>Was ist neu?</h2></div><button id="vzu">Schließen</button></header><div id="vliste"></div></div>
 
 <div id="veil" hidden><div id="card" role="dialog" aria-live="polite"><img id="pic" alt="" hidden><h2 id="ti"></h2><p id="tx"></p><div id="acts"></div></div></div>
 
@@ -136,6 +139,17 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <div id="meld" hidden><form id="mform"><h2>Fehler melden</h2><label for="mtext">Was ist passiert, und was hast du gerade gemacht?</label><textarea id="mtext" maxlength="1000"></textarea><p id="minfo"></p><p id="mmsg" role="status"></p><button class="main" id="msend">Absenden</button><button type="button" id="mzu">Schließen</button></form></div>
 
-<script src="spiel.js"></script>
+<style>
+#turm{position:fixed;inset:0;display:flex;flex-direction:column;background:linear-gradient(#5a5c9c,#d9a5a0 70%,#7d9040 70.1%)}
+#turm header,#verlauf header{display:flex;align-items:center;gap:12px;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}#turm header div,#verlauf header div{flex:1}#turm h2,#verlauf h2{font-size:26px;line-height:1.05;margin:0}#turm header p{margin:0;font-size:14px;min-height:20px}#turm header button,#verlauf header button{background:var(--gold);flex:none}
+#raeume{flex:1;min-height:0;width:min(420px,calc(100% - 36px));margin:14px auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:8px;background:#6b5b85;border-radius:16px 16px 0 0;box-shadow:inset 0 0 0 4px #4b3d63}
+.raum{position:relative;min-height:0;padding:2px 2px 0;background:#f0e3d0;border-radius:8px;overflow:hidden;display:grid;place-items:center}.raum img{position:absolute;inset:4px 4px 20px;width:calc(100% - 8px);height:calc(100% - 24px);object-fit:contain}.raum.ding img{inset:7px 7px 24px;width:calc(100% - 14px);height:calc(100% - 31px)}
+.raum b{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:9px;padding:0 8px;font-size:17px;line-height:21px}.raum.gut:not(.zu){box-shadow:inset 0 0 0 3px var(--gold)}.raum.stark b{background:#b3262f}.raum.zu{background:#a999b5}.raum.zu img{opacity:.6}.raum.leer{background:#54466c;cursor:default}.raum.leer img{inset:3px;width:calc(100% - 6px);height:calc(100% - 6px)}
+.raum.boss{grid-column:span 3;background:#d9b8c4}.raum.boss.zu{background:#8f7a94}.raum.boss b{font-size:21px;line-height:26px;padding:0 12px}.raum.boss img{inset:2px 4px 14px;height:calc(100% - 16px)}.raum.hier{animation:rein .25s}@keyframes rein{from{transform:scale(.7)}}.raum.nein{animation:nein .3s}@keyframes nein{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@media(max-height:640px){.raum:not(.boss):not(.leer) img{inset:3px auto 3px 4px;width:44%;height:calc(100% - 6px)}.raum:not(.boss) b{left:auto;right:4px;bottom:calc(50% - 10px);transform:none;font-size:15px;padding:0 6px}}
+#tfuss{display:flex;gap:10px;align-items:center;padding:12px max(14px,calc(50vw - 200px)) 22px;background:#6e8238}#theld{width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 3px var(--gold);flex:none}#tkraft{font-size:28px;line-height:1;color:#fff;background:var(--ink);border-radius:12px;padding:9px 12px;margin-right:auto}#tfuss button{padding:8px 11px;font-size:17px}
+#verlauf{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}#verlauf header{position:sticky;top:0}#vliste{max-width:600px;margin:auto;padding:14px;display:grid;gap:12px}#vliste section{background:var(--paper);border-radius:14px;padding:14px 16px}#vliste small{font-size:14px;color:var(--wine)}#vliste h3{font:22px/1.1 "Lilita One",Nunito,sans-serif;margin:2px 0 6px}#vliste ul{margin:0;padding-left:20px}#vliste li{margin-bottom:4px}
+</style>
+<script src="verlauf.js"></script><script src="turm.js"></script><script src="spiel.js"></script>
 </body>
 </html>

@@ -764,3 +764,166 @@ revoke all on all tables in schema kf from public, anon, authenticated;
 revoke all on all sequences in schema kf from public, anon, authenticated;
 revoke execute on all functions in schema kf from public, anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- Turm des Tages und Tagesschlacht
+create table if not exists kf.turm(tag date primary key, daten jsonb not null);
+create table if not exists kf.tageswertung(
+  spieler bigint not null references kf.spieler on delete cascade, tag date not null, art text not null check(art in ('turm','schlacht')),
+  wert int, neben int not null default 0, am timestamptz not null default now(), versuche int not null default 0, primary key(spieler,tag,art));
+create index if not exists tageswertung_tag on kf.tageswertung(tag, art);
+alter table kf.turm enable row level security;
+alter table kf.tageswertung enable row level security;
+alter table kf.lauf add column if not exists tag date;
+create or replace function kf.heute() returns date language sql stable set search_path='' as $$ select (now() at time zone 'Europe/Vienna')::date $$;
+
+-- Baut einen Turm mit 3 x 6 Räumen. Er entsteht entlang eines gültigen Weges und ist dadurch immer lösbar.
+-- Räume: g Gegner, t Trank, x Verdoppler, f Falle, k Schlüssel, c Truhe. Raum 0 bis 2 ist unten, 15 bis 17 oben.
+create or replace function kf.turm_bauen() returns jsonb language plpgsql set search_path='' as $$
+declare p int := 10+floor(random()*6)::int; p0 int; r jsonb := '{}'; offen int[] := array[0,1,2]; da boolean[] := array_fill(false, array[18]);
+  c int; q int; x float; v int; w float; a text; schl int := 0; kg int := 0; xs int := 0; oben int; stand int[] := '{}'; i int; k int;
+begin
+  p0 := p;
+  for i in 1..18 loop
+    c := offen[1+floor(random()*array_length(offen,1))::int]; offen := array_remove(offen,c); da[c+1] := true; x := random(); w := random();
+    if i > 5 and xs < 1 and x < 0.12 then a := 'x'; v := 2; xs := 1; p := p*2;
+    elsif i > 1 and kg < 2 and x < 0.24 then a := 'k'; v := 0; kg := kg+1; schl := schl+1;
+    elsif schl > 0 and x < 0.45 then a := 'c'; v := greatest(2, floor(p*(0.5+0.4*w)))::int; schl := schl-1; p := p+v;
+    elsif i > 1 and x > 0.88 then a := 'f'; v := greatest(1, floor(p*(0.12+0.25*w)))::int; p := p-v;
+    elsif i > 1 and x > 0.76 then a := 't'; v := greatest(1, floor(p*(0.1+0.25*w)))::int; p := p+v;
+    else a := 'g'; v := greatest(1, floor(p*(0.25+0.55*w)))::int; p := p+v; end if;
+    r := r || jsonb_build_object(c::text, jsonb_build_array(a,v)); stand := stand || p;
+    if c >= 15 and oben is null then oben := i; end if;
+    foreach q in array array[case when c%3>0 then c-1 end, case when c%3<2 then c+1 end, c-3, c+3] loop
+      if q between 0 and 17 and not da[q+1] and not q = any(offen) then offen := offen || q; end if;
+    end loop;
+  end loop;
+  k := greatest(oben, 13);
+  return jsonb_build_object('h',6,'p',p0,'boss',greatest(1, floor(stand[k]*0.95)::int),'r',(select jsonb_agg(r->(j::text) order by j) from generate_series(0,17) j));
+end $$;
+create or replace function kf.tagesturm() returns jsonb language plpgsql set search_path='' as $$
+declare d jsonb;
+begin
+  select daten into d from kf.turm where tag=kf.heute();
+  if d is null then
+    delete from kf.turm where tag < kf.heute()-30; delete from kf.tageswertung where tag < kf.heute()-30;
+    insert into kf.turm values(kf.heute(), kf.turm_bauen()) on conflict do nothing;
+    select daten into d from kf.turm where tag=kf.heute();
+  end if;
+  return d;
+end $$;
+create or replace function public.kf_tag(p_token text default null) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token);
+begin
+  return json_build_object('tag',kf.heute(),'turm',kf.tagesturm(),
+    'meine',(select json_object_agg(art, json_build_object('wert',wert,'neben',neben,'versuche',versuche)) from kf.tageswertung where spieler=i and tag=kf.heute()),
+    'gestern',(select json_object_agg(art,nick) from (select distinct on (t.art) t.art, s.nick from kf.tageswertung t join kf.spieler s on s.id=t.spieler
+       where t.tag=kf.heute()-1 and t.wert is not null order by t.art, case when t.art='turm' then t.wert else -t.wert end, t.neben desc, t.am) g));
+end $$;
+create or replace function kf.tagesplatz(i bigint, p_art text) returns int language sql stable set search_path='' as $$
+  select platz::int from (select spieler, row_number() over(order by case when art='turm' then wert else -wert end, neben desc, am, spieler) platz
+    from kf.tageswertung where tag=kf.heute() and art=p_art and wert is not null) q where spieler=i $$;
+
+-- Lösung des Tagesturms: der Server spielt jeden Zug nach
+create or replace function public.kf_turm(p_token text, p_tag date, p_zuege int[]) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); t jsonb; p bigint; da boolean[] := array_fill(false, array[18]); c int; a text; v int; schl int := 0; oben boolean := false; n int := coalesce(array_length(p_zuege,1),0); alt kf.tageswertung;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_tag is distinct from kf.heute() then return json_build_object('fehler','vorbei'); end if;
+  if n < 1 or n > 18 or array_ndims(p_zuege) <> 1 or array_lower(p_zuege,1) <> 1 then return json_build_object('fehler','zug'); end if;
+  t := kf.tagesturm(); p := (t->>'p')::int;
+  foreach c in array p_zuege loop
+    if c is null or c < 0 or c > 17 or da[c+1] then return json_build_object('fehler','zug'); end if;
+    if not (c < 3 or (c%3>0 and da[c]) or (c%3<2 and da[c+2]) or da[c-2] or (c < 15 and da[c+4])) then return json_build_object('fehler','zug'); end if;
+    a := t->'r'->c->>0; v := (t->'r'->c->>1)::int;
+    if a='g' then if p <= v then return json_build_object('fehler','zug'); end if; p := p+v;
+    elsif a='t' then p := p+v; elsif a='x' then p := p*2;
+    elsif a='f' then if p <= v then return json_build_object('fehler','zug'); end if; p := p-v;
+    elsif a='k' then schl := schl+1;
+    elsif a='c' then if schl < 1 then return json_build_object('fehler','zug'); end if; schl := schl-1; p := p+v; end if;
+    da[c+1] := true; oben := oben or c >= 15;
+  end loop;
+  if not oben or p <= (t->>'boss')::int then return json_build_object('fehler','zug'); end if;
+  insert into kf.tageswertung as w(spieler,tag,art,wert,neben) values(i,kf.heute(),'turm',n+1,p)
+    on conflict(spieler,tag,art) do update set wert=excluded.wert, neben=excluded.neben, am=now()
+    where w.wert is null or excluded.wert < w.wert or (excluded.wert = w.wert and excluded.neben > w.neben);
+  return json_build_object('ok',true,'neu',found,'platz',kf.tagesplatz(i,'turm'));
+end $$;
+
+drop function if exists public.kf_start(text);
+create or replace function public.kf_start(p_token text, p_art text default null) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); u uuid := gen_random_uuid(); d date := case when p_art='tag' then kf.heute() end; n int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if d is not null then
+    insert into kf.tageswertung as w(spieler,tag,art,versuche) values(i,d,'schlacht',1)
+      on conflict(spieler,tag,art) do update set versuche=w.versuche+1 where w.versuche < 3 returning versuche into n;
+    if n is null then return json_build_object('fehler','versuche'); end if;
+  end if;
+  insert into kf.lauf(id,spieler,tag) values(u,i,d) on conflict(spieler) do update
+    set id=u, start=now(), letzter=now(), pulse=0, sek=0, kills=0, ungueltig=false, tag=d;
+  return json_build_object('lauf',u,'versuch',n);
+end $$;
+
+create or replace function public.kf_ende(p_token text, p_lauf uuid, p_sek int, p_kills int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf; a kf.spieler; neu boolean; platz int; wplatz int; k numeric; soll int; mo date := kf.montag(now());
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  delete from kf.lauf where id=p_lauf and spieler=i returning * into r;
+  if r.id is null or p_sek is null or p_kills is null or p_sek < 1 then return json_build_object('fehler','lauf'); end if;
+  select * into a from kf.spieler where id=i for update;
+  k := (kf.stufe(a.stand,'kas')+kf.stufe(a.stand,'schm')+kf.stufe(a.stand,'sch')+kf.stufe(a.stand,'held'))/4.0;
+  if kf.baukosten(a.stand) > 3000 + (8+3*a.gebiete)*extract(epoch from now()-a.erstellt) then
+    k := 1; if not a.uebernommen then perform kf.markieren(i,'burg'); end if; end if;
+  if r.tag is not null then k := 10; end if;
+  soll := floor((p_sek-1)/15);
+  if r.ungueltig or p_sek < r.sek or p_kills < r.kills or p_kills-r.kills > 25*(p_sek-r.sek)+60
+     or p_sek > extract(epoch from now()-r.start)+3 or p_sek > least(300, 230+25*ln(k)) or (soll >= 2 and r.pulse < 0.4*soll) then
+    perform kf.markieren(i,'rekord'); return json_build_object('fehler','lauf'); end if;
+  if p_sek > 190+22*ln(k) then perform kf.markieren(i,'hoch'); end if;
+  if r.pulse < 0.7*soll then perform kf.markieren(i,'luecken'); end if;
+  if p_sek > 60 and p_kills < 3*p_sek then perform kf.markieren(i,'wenigkills'); end if;
+  if p_sek > 60 and extract(epoch from now()-r.start) > 4*p_sek+300 then perform kf.markieren(i,'langsam'); end if;
+  if r.tag is not null then
+    if r.tag <> kf.heute() then return json_build_object('fehler','vorbei'); end if;
+    update kf.tageswertung set wert=p_sek, neben=p_kills, am=now() where spieler=i and tag=r.tag and art='schlacht'
+      and (wert is null or p_sek > wert or (p_sek = wert and p_kills > neben)); neu := found;
+    return json_build_object('neu',neu,'platz',kf.tagesplatz(i,'schlacht'));
+  end if;
+  update kf.spieler set rekord=p_sek, rekord_am=now() where id=i and rekord < p_sek; neu := found;
+  delete from kf.woche where montag < mo-56;
+  insert into kf.woche as w(spieler,montag,rekord) values(i,mo,p_sek)
+    on conflict(spieler,montag) do update set rekord=excluded.rekord, am=now() where w.rekord < excluded.rekord;
+  select 1+count(*) into platz from kf.spieler x, kf.spieler m where m.id=i and x.id<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.rekord_am<m.rekord_am));
+  select 1+count(*) into wplatz from kf.woche x, kf.woche m where m.spieler=i and m.montag=mo and x.montag=mo and x.spieler<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.am<m.am));
+  return json_build_object('neu',neu,'platz',platz,'woche',wplatz);
+end $$;
+
+create or replace function public.kf_rangliste(p_token text default null, p_art text default 'gesamt') returns json
+language plpgsql stable security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token);
+begin
+  if p_art in ('turm','schlacht') then
+    return (with r as (select s.nick, t.wert, t.neben, t.spieler=i is true ich, row_number() over(order by case when p_art='turm' then t.wert else -t.wert end, t.neben desc, t.am, t.spieler) platz
+        from kf.tageswertung t join kf.spieler s on s.id=t.spieler where t.tag=kf.heute() and t.art=p_art and t.wert is not null)
+      select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'wert',wert,'neben',neben,'ich',ich) order by platz),'[]'::json)) from r where platz<=100 or ich);
+  end if;
+  return (with r as (
+    select id,nick,rekord,gebiete,sterne,row_number() over(order by rekord desc, rekord_am nulls last, gebiete desc, sterne desc, id) platz
+      from kf.spieler where p_art is distinct from 'woche' and (rekord>0 or gebiete>0)
+    union all
+    select s.id,s.nick,w.rekord,s.gebiete,s.sterne,row_number() over(order by w.rekord desc, w.am, s.id)
+      from kf.woche w join kf.spieler s on s.id=w.spieler where p_art='woche' and w.montag=kf.montag(now()))
+  select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'rekord',rekord,'gebiete',gebiete,'sterne',sterne,'ich',id is not distinct from i) order by platz),'[]'::json))
+  from r where platz<=100 or id is not distinct from i);
+end $$;
+revoke all on all tables in schema kf from public, anon, authenticated;
+revoke execute on all functions in schema kf from public, anon, authenticated;
+revoke execute on function public.kf_tag(text), public.kf_turm(text,date,int[]), public.kf_start(text,text), public.kf_ende(text,uuid,int,int), public.kf_rangliste(text,text) from public;
+grant execute on function public.kf_tag(text), public.kf_turm(text,date,int[]), public.kf_start(text,text), public.kf_ende(text,uuid,int,int), public.kf_rangliste(text,text) to anon, authenticated;
+notify pgrst, 'reload schema';

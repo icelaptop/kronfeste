@@ -1,9 +1,9 @@
 /* ---------- Spielstand ---------- */
 var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCase():'*gast'),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
-var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,tut:0,know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
+var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,tut:0,tu:1,tb:0,tz:0,td:'',know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
-  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.tut=g(o.tut,0,0,1);r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.tut=g(o.tut,0,0,1);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
   r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2,3].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
   r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
   r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
@@ -92,11 +92,11 @@ var G=null,FZ=22,FAR=95,BOSS=[20,38,56];
 var WEAP=[['Bogen','#ffd36b',1],['Langbogen','#8fe3ff',1.4],['Armbrust','#ffffff',1.9],['Feuerbogen','#ff8a3c',2.6],['Blitzbogen','#d58bff',3.5],['Sternbogen','#ffe94d',4.7],['Drachenbogen','#ff5a5a',6.2]];
 function slotR(i){const v=i<8?1:i<14?2:i<20?3:i<26?5:i<32?10:i<40?20:99;return{hp:5*Math.pow(1.215,i),v,i}}
 function slotL(i){const w=i%4===2;return{hp:4*Math.pow(1.27,i)*(w?1.6:.7),w,i}}
-function newRun(mode,L){
-  const b=S.b,help=mode==='level'&&L===S.L?1+.12*Math.min(S.fail,6):1;
+function newRun(mode,L,tag){
+  const b=tag?tag.b:S.b,help=mode==='level'&&L===S.L?1+.12*Math.min(S.fail,6):1;
   const g={mode,L,t:0,n:b.kas+1,x:0,tx:0,dmg:(1+.1*(b.schm-1))*help,rate:3.2*(1+.06*(b.sch-1)),w:0,loot:0,kills:0,peak:b.kas+1,
-    en:[],bl:[],fx:[],boss:[],bi:0,cd:0,tr:.2,cool:6,storm:0,frost:0,shake:0,over:0,hp:1+.15*(b.held-1)+.1*(hlv(S.hero)-1),hero:S.hero,hl:hlv(S.hero),hcd:1,hs:0,hits:0,crates:0,rec:0,sk:0,bk:0,q:[[],[]],sl:[0,0],hit:[0,0],th:theme(L),ex:{},pick:0,guard:0,gt:0,sh:[],slow:0,zone:null,ban:null,ts:7,cr:[0,0],wind:0,tinte:0,paar:{}};
-  const r=mode==='level'?regel(L):null;g.rg={};if(r)for(const k of r.ks)g.rg[k]=1;g.hf=(r?r.hp:1)*(mode==='level'?HART(L):1);g.cdm=g.rg.held?10:20;if(r)g.ban=r.z>1?{t:4.5,a:'Zwei Sonderregeln',b:r.n}:{t:4,a:r.n,b:r.d};
+    en:[],bl:[],fx:[],boss:[],bi:0,cd:0,tr:.2,cool:6,storm:0,frost:0,shake:0,over:0,hp:1+.15*(b.held-1)+.1*((tag?5:hlv(S.hero))-1),hero:tag?tag.hero:S.hero,hl:tag?5:hlv(S.hero),tag:tag||null,hcd:1,hs:0,hits:0,crates:0,rec:0,sk:0,bk:0,q:[[],[]],sl:[0,0],hit:[0,0],th:tag?tag.th:theme(L),ex:{},pick:0,guard:0,gt:0,sh:[],slow:0,zone:null,ban:null,ts:7,cr:[0,0],wind:0,tinte:0,paar:{}};
+  const r=tag||(mode==='level'?regel(L):null);g.rg={};if(r)for(const k of r.ks)g.rg[k]=1;g.hf=(r?r.hp:1)*(mode==='level'?HART(L):1);g.cdm=g.rg.held?10:20;if(r)g.ban=r.z>1?{t:4.5,a:'Zwei Sonderregeln',b:r.n}:{t:4,a:r.n,b:r.d};
   for(let i=0;i<30;i++){g.q[0].push(slotL(i));g.q[1].push(slotR(i))}
   for(const q of g.q)for(const s of q)s.max=s.hp;
   return g;
@@ -625,13 +625,17 @@ var ART={
 var SPOT={burg:[200,205,1.12],kas:[82,295,1],schm:[320,295,1],held:[200,345,1],sch:[82,445,1],mine:[315,445,1]};
 function scene(){
   let o=`<circle cx="318" cy="60" r="34" fill="#fff1c2"/>`+P('M-900 250L-300 90L-120 190L20 70L130 170L260 60L400 190L560 80L760 180L1300 90V300H-900Z','#cf7a7a')+P('M-900 260Q-300 150 0 205T420 190T1300 230V340H-900Z','#b8653f')+P('M-900 1500V300Q-200 200 80 218Q200 190 330 218Q700 220 1300 300V1500Z','#94a34a')+P('M-900 1500V420Q0 330 200 395T1300 400V1500Z','#7d9040');
-  const T=[[8,240],[40,226],[362,228],[392,244],[-40,300],[440,310],[12,380],[388,372],[-90,250],[490,250],[-60,430],[460,430],[-160,330],[560,330],[150,480],[245,490]],C=[['#e08a3a','#c26a28'],['#d4572f','#ad3f27'],['#efb04a','#d08a30']];
+  const T=[[8,240],[392,244],[-40,300],[440,310],[12,380],[388,372],[-90,250],[490,250],[-60,430],[460,430],[-160,330],[560,330],[150,480],[245,490]],C=[['#e08a3a','#c26a28'],['#d4572f','#ad3f27'],['#efb04a','#d08a30']];
   T.forEach(([x,y],i)=>{const [a,b]=C[i%3];o+=P(`M${x-3} ${y}h6v-16h-6Z`,'#5a3426')+`<ellipse cx="${x}" cy="${y-28}" rx="15" ry="19" fill="${a}"/><ellipse cx="${x+5}" cy="${y-26}" rx="9" ry="14" fill="${b}"/>`});
   o+=P('M200 212V545M200 262Q150 262 100 300M200 262Q250 262 305 300M200 405Q150 405 95 448M200 405Q250 405 300 448','none','stroke="#e8c98f" stroke-width="16" stroke-linecap="round"');
   for(const k in SPOT){
     const [x,y,z]=SPOT[k],l=S.b[k],ok=S.gold>=cost(k)&&!capped(k),f=z*(k==='burg'?1:1+Math.min(l-1,9)*.025),n=`${BLD[k].n} ${l}`,w=n.length*7.4+18,yy=y+(k==='burg'?20:24);
     o+=`<g role="button" tabindex="0" data-k="${k}" aria-label="${n}, Stufe ${l}"><ellipse cx="${x}" cy="${y+4}" rx="${k==='burg'?112:50}" ry="12" fill="#3a162633"/><g transform="translate(${x} ${y}) scale(${f})">${ART[k](l)}</g><rect x="${x-w/2}" y="${yy-12}" width="${w}" height="23" rx="11" fill="#3a1626"/><text x="${x}" y="${yy+4.5}" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#fff4e0">${n}</text>${ok?`<g transform="translate(${x+w/2+4} ${yy-8})"><circle r="11" fill="#ffc23d"/><path d="M0 -6L6 1H2.500V6H-2.500V1H-6Z" fill="#3a1626"/></g>`:''}</g>`;
   }
+  /* Heldenturm und Tagesaufgaben stehen neben der Burg, ab fünf eroberten Gebieten */
+  const auf=S.L>5,schild=(x,y,t)=>{const w=t.length*7.4+16;return`<rect x="${x-w/2}" y="${y-12}" width="${w}" height="23" rx="11" fill="#3a1626"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#fff4e0">${t}</text>`};
+  o+=`<g role="button" tabindex="0" data-t="turm" aria-label="Heldenturm" transform="translate(-2 -9)"><rect x="8" y="118" width="76" height="118" fill="#0000"/><ellipse cx="46" cy="212" rx="30" ry="8" fill="#3a162633"/>`+box(28,136,36,76,'#cfc3dd','#9b8bb5')+P('M24 132h44v9h-44Z','#7f6f9c')+P('M23 133L46 98L69 133Z',auf?'#5b3a9e':'#6b6278')+P('M52 133L46 98L69 133Z',auf?'#432878':'#544c60')+[154,172].map(y=>P(`M42 ${y+8}v-7q4 -7 8 0v7Z`,'#3a1626')).join('')+P('M39 212v-13q7 -10 14 0v13Z','#3a1626')+schild(46,226,auf?'Turm '+S.tu:'Turm')+'</g>';
+  o+=`<g role="button" tabindex="0" data-t="tag" aria-label="Tagesaufgaben für alle" transform="translate(2 -9)"><rect x="318" y="150" width="76" height="86" fill="#0000"/><ellipse cx="354" cy="212" rx="30" ry="8" fill="#3a162633"/>`+P('M330 212v-46h6v46ZM372 212v-46h6v46Z','#5a3426')+P('M326 160h56v36h-56Z',auf?'#8a5426':'#6e6259')+P('M331 164h46v28h-46Z',auf?'#fff4e0':'#c9bfb0')+P('M354 167l3.500 7 7.500 1 -5.500 5.300 1.400 7.700 -6.900 -3.700 -6.900 3.700 1.400 -7.700 -5.500 -5.300 7.500 -1Z',auf?'#ffc23d':'#a89c8c')+P('M322 160L354 146L386 160Z',auf?'#a32a4c':'#7a6d70')+schild(354,226,'Heute')+'</g>';
   const rn=ready();$('tn').hidden=!rn;$('tn').textContent=rn;
   $('pbild').src=portrait(stufe());
   $('scene').innerHTML=o;$('gold').textContent=S.gold<1e6?num(S.gold):(Math.floor(S.gold/1e4)/100).toLocaleString('de-DE')+' Mio.';$('rank').textContent=rank()+', '+(S.L-1)+(S.L===2?' Gebiet':' Gebiete')+' erobert';
@@ -651,7 +655,8 @@ var shut=()=>{$('veil').hidden=true},M={main:1};
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
   const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick||KF.gast?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
-  if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
+  if((KF.gast||KF.nick)&&neuigkeit());
+  else if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
   else if(!S.seen&&(KF.gast||KF.nick&&CL.ready)){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
 }
 function build(k){
@@ -700,16 +705,16 @@ function place(l){
   card(l+'. '+area(l),'Endgegner: '+CHEF[t]+'. '+(regel(l)?(regel(l).z>1?'Sonderregeln sind ':'Sonderregel ist ')+regel(l).n+'. '+regel(l).d+'. ':'')+(won?'Jeder neue Stern bringt '+num(20+5*l)+' Gold sofort und 6 Gold pro Stunde. Die übrige Beute ist beim Wiederholen kleiner.':'Dieses Gebiet ist als Nächstes dran.'),
     STAR.map(([b,n])=>[(m&b?'★ ':'☆ ')+n,()=>{},{off:1}]).concat([[won?'Nochmal spielen':'Angreifen',()=>start('level',l),M],['Schließen',shut]]),art(t).b[0].toDataURL());
 }
-function start(m,L){
+function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:Math.max(1,Math.min(S.L,10)));mode='play';endT=acc=0;shut();if(m==='level'&&G.L===1&&S.L===1&&!S.tut)lehre(0);else lehrAus();$('hub').hidden=true;$('map').hidden=true;$('battle').hidden=false;$('skill').hidden=false;if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[S.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(m==='level'&&G.L===1&&S.L===1&&!S.tut)lehre(0);else lehrAus();$('hub').hidden=true;$('map').hidden=true;$('battle').hidden=false;$('skill').hidden=false;if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
   card('Zwischenboss besiegt','Wähl ein Extra für diese Schlacht.',offer(G).map(e=>[e.n,()=>{take(G,e.k);if(e.k==='troop')say(G,G.x,3,'Verstärkung','#1d6fb8');mode='play';shut()},{sub:e.d}]));
   const b=[...$('acts').children];b.forEach(x=>x.disabled=true);setTimeout(()=>b.forEach(x=>x.disabled=false),400);
 }
-function pause(){if(mode!=='play'||G.over)return;mode='pause';const x=EXTRA.filter(e=>G.ex[e.k]).map(e=>e.n+(G.ex[e.k]>1?' ×'+G.ex[e.k]:'')).join(', ');card('Pause',num(G.n)+' Soldaten, '+num(G.kills)+' Gegner besiegt.'+(x?' Extras: '+x+'.':''),[['Weiterspielen',()=>{mode='play';shut()},M],['Neu starten',()=>start(G.mode,G.L)],['Zur Burg',hub]].concat(schalter(()=>{mode='play';pause()}),[['Fehler melden',KF.melden]]))}
+function pause(){if(mode!=='play'||G.over)return;mode='pause';const x=EXTRA.filter(e=>G.ex[e.k]).map(e=>e.n+(G.ex[e.k]>1?' ×'+G.ex[e.k]:'')).join(', ');card('Pause',num(G.n)+' Soldaten, '+num(G.kills)+' Gegner besiegt.'+(x?' Extras: '+x+'.':''),[['Weiterspielen',()=>{mode='play';shut()},M],...(G.tag?[]:[['Neu starten',()=>start(G.mode,G.L)]]),['Zur Burg',hub]].concat(schalter(()=>{mode='play';pause()}),[['Fehler melden',KF.melden]]))}
 function reward(g){
   const m=1+.1*(S.b.mine-1);
   if(g.mode==='level')return Math.round((g.L<S.L?.4:1)*((g.over>0?60+18*g.L:(15+6*g.L)*Math.min(1,g.t/50))+g.loot)*m);
@@ -717,7 +722,7 @@ function reward(g){
 }
 /* ---------- Einstellungen, Einführung, Teilen ---------- */
 function schalter(f){return[['Musik '+(S.mus?'an':'aus'),()=>{S.mus=!S.mus;audio();save();icons();f()},{half:1,on:S.mus}],['Effekte '+(S.snd?'an':'aus'),()=>{S.snd=!S.snd;audio();save();icons();f()},{half:1,on:S.snd}]]}
-function optionen(){card('Einstellungen',$('ver').textContent,schalter(optionen).concat([['Fehler melden',KF.melden],['Impressum und Datenschutz',()=>{location.href='recht.html'}],['Schließen',shut,M]]))}
+function optionen(){card('Einstellungen',$('ver').textContent,schalter(optionen).concat([['Was ist neu?',()=>{shut();verlaufZeigen()}],['Fehler melden',KF.melden],['Impressum und Datenschutz',()=>{location.href='recht.html'}],['Schließen',shut,M]]))}
 var LEHRE=[
   {x:.76,t:'Zieh deinen Trupp nach rechts. Jedes Fass dort bringt dir neue Soldaten.',ok:g=>g.cr[1]>=2},
   {x:-.76,t:'Jetzt nach links. Fässer mit Bogen machen deine Pfeile stärker.',ok:g=>g.w>=1},
@@ -768,8 +773,8 @@ function finish(){
     S.fail++;save();const o=g.boss.find(o=>o.fin);
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+up,[['Burg ausbauen',hub,M],['Nochmal angreifen',again]]);
   }else{
-    const t=Math.floor(g.t),r=t>S.best;if(r)S.best=t;save();
-    card(r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]].concat(KF.gast?[['Konto anlegen',()=>{hub();shut();KF.konto()}]]:[]));
+    const t=Math.floor(g.t),r=!g.tag&&t>S.best;if(r)S.best=t;save();
+    card(g.tag?'Tagesschlacht vorbei':r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{hub();shut();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{hub();shut();KF.konto()}]]:[]));
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
@@ -781,8 +786,8 @@ function uhr(){
 }
 function hud(){
   uhr();
-  const a=G.mode==='level'?area(G.L):'Belagerung '+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
-  const r=G.mode==='level'?regel(G.L):null;$('regel').hidden=!r;$('battle').classList.toggle('mitregel',!!r);if(r)$('regel').textContent=(r.z>1?'':'Sonderregel ')+r.n;
+  const a=G.mode==='level'?area(G.L):(G.tag?'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
+  const r=G.tag||(G.mode==='level'?regel(G.L):null);$('regel').hidden=!r;$('battle').classList.toggle('mitregel',!!r);if(r)$('regel').textContent=(r.z>1?'':'Sonderregel ')+r.n;
   if(a+b!==hudT){hudT=a+b;$('lv').textContent=a;$('st').textContent=b}
   $('fill').style.width=(G.mode==='level'?(f?clamp(f.hp/f.max,0,1):clamp(G.t/BOSS[2],0,1)):(G.t%18)/18)*100+'%';
   $('cool').style.transform='scaleY('+clamp(G.cool/G.cdm,0,1)+')';
@@ -804,7 +809,7 @@ var keys={},drag=null;
 addEventListener('keydown',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=1;
   if(k==='Escape'||k==='p'){if(mode==='play')pause();else if(mode==='pause')$('act0').click();else if(mode==='hub')shut()}
   if(k===' '&&mode==='play'){e.preventDefault();skill(G)}
-  const g=e.target.closest?.('[data-k],[data-l]');if(g&&(k==='Enter'||k===' ')){e.preventDefault();g.dataset.k?build(g.dataset.k):place(+g.dataset.l)}
+  const g=e.target.closest?.('[data-k],[data-l],[data-t]');if(g&&(k==='Enter'||k===' ')){e.preventDefault();g.dataset.t?extra(g.dataset.t):g.dataset.k?build(g.dataset.k):place(+g.dataset.l)}
   if(k.startsWith('Arrow')&&mode==='play')e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=0});
 addEventListener('blur',()=>{keys={}});
@@ -812,7 +817,9 @@ cv.addEventListener('pointerdown',e=>{if(!G)return;drag={x:e.clientX,t:G.tx,id:e
 cv.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId&&mode==='play'){const v=drag.t+(e.clientX-drag.x)/hw*1.3;G.tx=clamp(v,-.8,.8);if(v!==G.tx){drag.x=e.clientX;drag.t=G.tx}}});
 for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&drag.id===e.pointerId)drag=null});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)KF.pruefen();if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
-$('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k]');if(g)build(g.dataset.k)});
+$('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
+function extra(t){if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Erreiche ganz oben den Boss und sei dann stärker als er, in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
+$('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}
 $('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio();save();icons()};$('opt').onclick=optionen;$('tzu').onclick=()=>{$('teil').hidden=true};$('tutx').onclick=()=>lehre(9);

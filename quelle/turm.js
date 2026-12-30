@@ -1,0 +1,99 @@
+/* ---------- Heldenturm ---------- Rätsel: Räume in kluger Reihenfolge erobern, bis der Held stärker ist als der Boss.
+   Räume: g Gegner, t Trank, x Verdoppler, f Falle, k Schlüssel, c Truhe. Drei Räume je Stockwerk, Raum 0 ist unten links. */
+var T=null,TAG=null;
+function zufall(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function nachbarn(c,n){return[c%3>0?c-1:-1,c%3<2?c+1:-1,c-3,c+3].filter(q=>q>=0&&q<n)}
+/* Der Turm entsteht entlang eines gültigen Weges, deshalb ist er immer lösbar */
+function turmBauen(nr){
+  const z=zufall(nr*7919+13),h=nr<3?3:nr<7?4:nr<14?5:6,n=h*3,r=[],da=new Set(),st=[],m=(a,b)=>Math.max(a,Math.floor(b));let p=8+Math.floor(z()*6),p0=p,offen=[0,1,2],keys=0,kg=0,xs=0,oben=0;
+  for(let i=1;i<=n;i++){
+    const c=offen.splice(Math.floor(z()*offen.length),1)[0],x=z(),w=z();da.add(c);let a,v;
+    if(i>4&&nr>2&&xs<1&&x<.12){a='x';v=2;xs=1;p*=2}
+    else if(i>1&&nr>3&&kg<(h>4?2:1)&&x<.24){a='k';v=0;kg++;keys++}
+    else if(keys>0&&x<.45){a='c';v=m(2,p*(.5+.4*w));keys--;p+=v}
+    else if(i>1&&nr>1&&x>.88){a='f';v=m(1,p*(.12+.25*w));p-=v}
+    else if(i>1&&x>.76){a='t';v=m(1,p*(.1+.25*w));p+=v}
+    else{a='g';v=m(1,p*(.25+.55*w));p+=v}
+    r[c]=[a,v];st.push(p);if(c>=n-3&&!oben)oben=i;for(const q of nachbarn(c,n))if(!da.has(q)&&!offen.includes(q))offen.push(q);
+  }
+  const k=Math.max(oben,Math.ceil(n*Math.min(.75,.6+nr*.01)));return{h,p:p0,boss:m(1,st[k-1]*.95),r};
+}
+/* Neue Kraft nach einem Raum, null wenn es nicht geht */
+function wirkung([a,v],p,keys){return a==='g'?p>v?p+v:null:a==='t'?p+v:a==='x'?p*2:a==='f'?p>v?p-v:null:a==='c'?keys>0?p+v:null:p}
+/* Kürzester Weg samt höchster Kraft. Für jede Raummenge zählt nur die größte erreichbare Kraft */
+function loesen(t){
+  const n=t.r.length,top=7<<(n-3),nb=t.r.map((_,c)=>nachbarn(c,n).reduce((m,q)=>m|1<<q,0)),kb=t.r.reduce((m,x,c)=>x[0]==='k'?m|1<<c:m,0),cb=t.r.reduce((m,x,c)=>x[0]==='c'?m|1<<c:m,0),bc=x=>{let k=0;while(x){x&=x-1;k++}return k};
+  let L=new Map([[0,t.p]]);
+  for(let i=1;i<=n;i++){const N=new Map();let best=0;
+    for(const [m,p] of L){const keys=bc(m&kb)-bc(m&cb);for(let c=0;c<n;c++){if(m>>c&1||!(c<3||nb[c]&m))continue;const q=wirkung(t.r[c],p,keys);if(q==null)continue;const u=m|1<<c;if(!(N.get(u)>=q)){N.set(u,q);if(u&top&&q>t.boss&&q>best)best=q}}}
+    if(best)return{zuege:i+1,kraft:best};L=N}
+  return null;
+}
+var RB={t:'<path d="M20 6h8v8l8 14a9 9 0 0 1-8 14H20a9 9 0 0 1-8-14l8-14Z" fill="#e8f6ff"/><path d="M15 26h18l3 5a8 8 0 0 1-7 10H19a8 8 0 0 1-7-10Z" fill="#3fae6a"/><path d="M18 3h12v6H18Z" fill="#8a5426"/>',
+  x:'<path d="M20 6h8v8l8 14a9 9 0 0 1-8 14H20a9 9 0 0 1-8-14l8-14Z" fill="#f3e8ff"/><path d="M14 24h20l2 7a8 8 0 0 1-7 10H19a8 8 0 0 1-7-10Z" fill="#8a4fd0"/><path d="M18 3h12v6H18Z" fill="#ffc23d"/><path d="M24 26l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5Z" fill="#ffe94d"/>',
+  f:'<path d="M4 40L11 14L18 40ZM17 40L24 8L31 40ZM30 40L37 14L44 40Z" fill="#c9ced6"/><path d="M11 14L18 40H11ZM24 8L31 40H24ZM37 14L44 40H37Z" fill="#8b95a3"/><path d="M3 38h42v6H3Z" fill="#5a3426"/>',
+  k:'<circle cx="16" cy="24" r="10" fill="none" stroke="#ffc23d" stroke-width="6"/><path d="M26 21h19v6h-4v6h-5v-6h-3v4h-4v-4h-3Z" fill="#ffc23d"/>',
+  c:'<path d="M6 22Q6 10 24 10T42 22Z" fill="#b5692e"/><path d="M6 22h36v19H6Z" fill="#8a4a1d"/><path d="M6 20h36v5H6ZM11 11h4v30h-4ZM33 11h4v30h-4Z" fill="#ffc23d"/><circle cx="24" cy="26" r="5" fill="#3a1626"/>'};
+var BILDER={},bildVon=(k,f)=>BILDER[k]=BILDER[k]||f();
+function zellBild(a,v,p0,c){return a==='g'?bildVon('g'+T.th+(v>p0*6?1:(c*7+v)%3===0?3:0),()=>art(T.th).f[v>p0*6?1:(c*7+v)%3===0?3:0].toDataURL()):'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'+RB[a]+'</svg>')}
+function turmStart(tag){
+  const t=tag?TAG.turm:turmBauen(S.tu);audio();shut();
+  T={...t,tag,th:tag?new Date(TAG.tag).getDate()%8:(S.tu-1)%8,weg:[],par:null,fertig:false};$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
+}
+function turmStand(){let p=T.p,k=0;for(const c of T.weg){p=wirkung(T.r[c],p,k);if(T.r[c][0]==='k')k++;if(T.r[c][0]==='c')k--}return{p,k}}
+function turmZeichnen(){
+  const {p,k}=turmStand(),da=new Set(T.weg),n=T.r.length,hier=T.weg[T.weg.length-1],box=$('raeume');
+  $('tuti').textContent=T.tag?'Turm des Tages':'Heldenturm '+S.tu;$('tuin').textContent=T.weg.length+(T.weg.length===1?' Zug':' Züge')+(k?', '+k+' Schlüssel':'');$('tkraft').textContent=num(p);$('tzur').disabled=$('tneu').disabled=!T.weg.length||T.fertig;
+  box.textContent='';box.style.gridTemplateRows=`1.25fr repeat(${T.h},1fr)`;
+  const knopf=(bild,text,cls,name,f)=>{const b=document.createElement('button');b.className='raum '+cls;b.setAttribute('aria-label',name);if(bild){const m=new Image();m.src=bild;m.alt='';b.append(m)}if(text){const t=document.createElement('b');t.textContent=text;b.append(t)}b.onclick=f;box.append(b);return b};
+  const oben=T.weg.some(c=>c>=n-3);knopf(T.fertig?FACE(S.hero):bildVon('b'+T.th,()=>art(T.th).b[0].toDataURL()),T.fertig?'':num(T.boss),'boss'+(oben?'':' zu')+(p>T.boss?' gut':' stark'),'Boss mit Kraft '+T.boss,()=>turmBoss(oben,p));
+  for(let y=T.h-1;y>=0;y--)for(let x=0;x<3;x++){
+    const c=y*3+x,[a,v]=T.r[c],frei=c<3||nachbarn(c,n).some(q=>da.has(q)),geht=wirkung(T.r[c],p,k)!=null;
+    if(da.has(c))knopf(c===hier&&!T.fertig?FACE(S.hero):'','','leer'+(c===hier&&!T.fertig?' hier':''),'Leerer Raum',()=>{});
+    else knopf(zellBild(a,v,T.p,c),{g:num(v),t:'+'+num(v),x:'×2',f:'−'+num(v),k:'',c:'+'+num(v)}[a],(frei?'':'zu ')+(geht?'gut':'stark')+(a==='g'?'':' ding'),{g:'Gegner mit Kraft '+v,t:'Trank plus '+v,x:'Verdoppler',f:'Falle minus '+v,k:'Schlüssel',c:'Truhe plus '+v}[a],e=>turmZug(c,frei,e.currentTarget));
+  }
+}
+function ruettel(b,t){b.classList.remove('nein');void b.offsetWidth;b.classList.add('nein');$('tuin').textContent=t;snd('hurt')}
+function turmZug(c,frei,b){
+  if(T.fertig)return;const {p,k}=turmStand(),[a,v]=T.r[c];
+  if(!frei)return ruettel(b,'Dorthin führt noch kein Weg');
+  if(wirkung(T.r[c],p,k)==null)return ruettel(b,a==='c'?'Dafür brauchst du einen Schlüssel':a==='f'?'Diese Falle überlebst du noch nicht':'Zu stark! Du brauchst mehr als '+num(v));
+  T.weg.push(c);snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();
+}
+function turmBoss(oben,p){
+  if(T.fertig)return;const b=$('raeume').firstChild;
+  if(!oben)return ruettel(b,'Kämpf dich erst bis ganz nach oben');if(p<=T.boss)return ruettel(b,'Zu stark! Du brauchst mehr als '+num(T.boss));
+  T.fertig=true;snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);const t=T;setTimeout(()=>{if(T===t)turmEnde(p)},700);
+}
+function sternGross(){$('act0').style.cssText='text-align:center;font-size:36px;line-height:1;color:#d9921f;opacity:1;margin:0'}
+function turmEnde(p){
+  T.par=T.par||loesen(T);const z=T.weg.length+1,d=z-T.par.zuege,st=d<=0?3:d<=2?2:1,sterne='★★★'.slice(0,st)+'☆☆☆'.slice(st),kurz='Du hast '+z+' Züge gebraucht'+(d>0?', es geht in '+T.par.zuege+'.':', kürzer geht es nicht!');
+  const zu=()=>{T=null;$('turm').hidden=true;hub()},nochmal=()=>{shut();T.weg=[];T.fertig=false;turmZeichnen()};
+  if(T.tag){
+    const erst=S.td!==TAG.tag,g=100+20*S.L;if(erst){S.td=TAG.tag;S.gold+=g;S.hx[S.hero]=(S.hx[S.hero]||0)+10+S.L;save()}
+    card('Tagesturm geschafft',kurz+(erst?' Belohnung: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}],['Nochmal versuchen',nochmal],['Rangliste',()=>{zu();shut();KF.board('turm')}],['Zur Burg',zu,M]]);sternGross();
+    const tx=$('tx').textContent;KF.turm(T.weg,TAG.tag).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});return;
+  }
+  const alt=S.tb,g=st>alt?Math.round((50+14*S.L)*((alt?0:1)+.25*(st-alt))):0;if(st>alt){S.gold+=g;S.tz+=st-alt;S.tb=st;if(!alt)S.hx[S.hero]=(S.hx[S.hero]||0)+5+Math.round(S.L/2);save()}
+  const weiter=()=>{S.tu++;S.tb=0;save();turmStart(false)};
+  card('Turm '+S.tu+' erobert',kurz+(g?' Beute: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}]].concat(st<3?[['Nochmal für 3 Sterne',nochmal]]:[],[['Nächster Turm',weiter,M],['Zur Burg',zu]]));sternGross();
+}
+/* ---------- Tagesaufgaben für alle: Turm und Schlacht ---------- */
+var TB={burg:10,kas:10,schm:10,sch:10,mine:1,held:10},TR=['wind','eil','nebel','zwil','wind+eil','nebel+eil','zwil+wind','nebel+zwil','wind+nebel','zwil+eil'];
+function tagesPlan(tag){const n=Math.floor(Date.parse(tag+'T00:00:00Z')/864e5),ks=TR[n*7%10].split('+'),a=ks.map(k=>REGEL.find(r=>r.k===k));return{hero:n%4,th:n*3%8,ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length}}
+async function tage(){
+  card('Heute','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.tagHolen()}catch(e){d=null}
+  if(!d||d.fehler||!d.turm){if($('ti').textContent==='Heute')$('tx').textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  TAG=d;if($('ti').textContent!=='Heute'||$('veil').hidden)return;
+  const m=d.meine||{},p=tagesPlan(d.tag),v=m.schlacht?m.schlacht.versuche:0,g=d.gestern||{},sieger=[g.turm&&'im Turm '+g.turm,g.schlacht&&'in der Schlacht '+g.schlacht].filter(Boolean).join(', ');
+  card('Heute','Alle spielen unter denselben Bedingungen, deine Burg zählt hier nicht. Morgen gibt es neue Aufgaben.'+(sieger?' Gestern vorn: '+sieger+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[
+    ['Turm des Tages',()=>turmStart(true),{main:1,sub:m.turm?'Dein Bestes: '+m.turm.wert+' Züge, Kraft '+num(m.turm.neben):'Besiege den Boss in möglichst wenigen Zügen'}],
+    ['Tagesschlacht',()=>tagesschlacht(p),{main:1,off:v>=3,sub:HERO[p.hero].n+', '+p.n+'. '+(m.schlacht&&m.schlacht.wert?'Dein Bestes: '+m.schlacht.wert+' s. ':'')+(KF.nick?v>=3?'Heute schon 3-mal gespielt':'Noch '+(3-v)+' von 3 Versuchen':'')}],
+    ['Rangliste Turm',()=>{shut();KF.board('turm')},{half:1}],['Rangliste Schlacht',()=>{shut();KF.board('schlacht')},{half:1}],['Schließen',shut]]);
+}
+async function tagesschlacht(p){
+  if(KF.muss)return start('endlos');audio();let l=null;
+  if(KF.nick){card('Tagesschlacht','Wird vorbereitet …',[]);let d;try{d=await KF.tagStart()}catch(e){d=null}
+    if(!d||d.fehler){card('Tagesschlacht',d&&d.fehler==='versuche'?'Du hast deine drei Versuche für heute schon gespielt. Morgen geht es weiter.':'Keine Verbindung zum Server. Bitte versuch es später nochmal.',[['Schließen',shut,M]]);return}l=d.lauf}
+  start('endlos',0,{b:TB,...p,lauf:l});
+}
