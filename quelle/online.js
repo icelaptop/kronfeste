@@ -109,7 +109,7 @@
     D('bback').onclick = () => { D('board').hidden = true; D('hub').hidden = false; };
     D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(e => { if (!e || e.fehler !== 'veraltet') throw e; }); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
     /* Löschen in zwei Schritten: erst nachfragen, dann Wort und Passwort verlangen */
-    const wort = () => ['LÖSCHEN', 'LOESCHEN', 'DELETE'].includes(D('dwort').value.trim().normalize('NFC').toUpperCase()), leer = () => { D('del').hidden = D('del1').hidden = true; D('dwort').value = D('dpw').value = D('dmsg').textContent = ''; D('dok').disabled = true; };
+    const wort = () => D('dwort').value.trim().normalize('NFC').toUpperCase() === 'LÖSCHEN', leer = () => { D('del').hidden = D('del1').hidden = true; D('dwort').value = D('dpw').value = D('dmsg').textContent = ''; D('dok').disabled = true; };
     D('weg').onclick = () => { const zu = D('del').hidden && D('del1').hidden; leer(); if (zu) { D('del1').hidden = false; D('dnein').scrollIntoView({ block: 'nearest' }); } };
     D('dnein').onclick = D('dnein2').onclick = leer; D('dja').onclick = () => { leer(); D('del').hidden = false; D('dwort').focus(); };
     D('dwort').oninput = () => { D('dok').disabled = !wort(); };

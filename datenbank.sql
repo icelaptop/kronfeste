@@ -989,3 +989,60 @@ begin
   return json_build_object('neu',neu,'platz',platz,'woche',wplatz);
 end $$;
 notify pgrst, 'reload schema';
+
+-- Ehrliche Läufe nicht ablehnen: Heldenkräfte besiegen viele Gegner auf einmal, und der Start kommt bei schlechtem Netz verspätet an
+create or replace function public.kf_puls(p_token text, p_lauf uuid, p_sek int, p_kills int, p_n int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf; echt boolean;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select * into r from kf.lauf where id=p_lauf and spieler=i for update;
+  if r.id is null then return json_build_object('fehler','lauf'); end if;
+  if p_sek is null or p_kills is null or p_n is null or p_n < 1 or p_sek <= r.sek or p_kills < r.kills
+     or p_sek > extract(epoch from now()-r.start)+12 or p_kills-r.kills > 30*(p_sek-r.sek)+350 then
+    update kf.lauf set ungueltig=true where id=r.id;
+  else
+    echt := now()-r.letzter >= interval '9 seconds';
+    update kf.lauf set pulse=pulse+case when echt then 1 else 0 end, letzter=case when echt then now() else letzter end,
+      sek=p_sek, kills=p_kills where id=r.id;
+  end if;
+  return json_build_object('ok',true);
+end $$;
+create or replace function public.kf_ende(p_token text, p_lauf uuid, p_sek int, p_kills int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf; a kf.spieler; neu boolean; platz int; wplatz int; k numeric; soll int; mo date := kf.montag(now());
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  delete from kf.lauf where id=p_lauf and spieler=i returning * into r;
+  if r.id is null or p_sek is null or p_kills is null or p_sek < 1 then return json_build_object('fehler','lauf'); end if;
+  select * into a from kf.spieler where id=i for update;
+  k := (kf.stufe(a.stand,'kas')+kf.stufe(a.stand,'schm')+kf.stufe(a.stand,'sch')+kf.stufe(a.stand,'held'))/4.0;
+  if kf.baukosten(a.stand) > 3000 + (8+3*a.gebiete)*extract(epoch from now()-a.erstellt) then
+    k := 1; if not a.uebernommen then perform kf.markieren(i,'burg'); end if; end if;
+  if r.tag is not null then k := 10; end if;
+  soll := floor((p_sek-1)/15);
+  if r.ungueltig or p_sek < r.sek or p_kills < r.kills or p_kills-r.kills > 30*(p_sek-r.sek)+350
+     or p_sek > extract(epoch from now()-r.start)+12 or p_sek > (case when r.tag is not null then 240 else least(300, 230+25*ln(k)) end) or (soll >= 2 and r.pulse < 0.4*soll) then
+    perform kf.markieren(i,'rekord'); return json_build_object('fehler','lauf'); end if;
+  if p_sek > (case when r.tag is not null then 205 else 190+22*ln(k) end) then perform kf.markieren(i,'hoch'); end if;
+  if p_sek > extract(epoch from now()-r.start)+3 then perform kf.markieren(i,'vorlauf'); end if;
+  if r.pulse < 0.7*soll then perform kf.markieren(i,'luecken'); end if;
+  if p_sek > 60 and p_kills < 3*p_sek then perform kf.markieren(i,'wenigkills'); end if;
+  if p_sek > 60 and extract(epoch from now()-r.start) > 4*p_sek+300 then perform kf.markieren(i,'langsam'); end if;
+  if r.tag is not null then
+    if r.tag <> kf.heute() then return json_build_object('fehler','vorbei'); end if;
+    update kf.tageswertung set wert=p_sek, neben=p_kills, am=now() where spieler=i and tag=r.tag and art='schlacht'
+      and (wert is null or p_sek > wert or (p_sek = wert and p_kills > neben)); neu := found;
+    return json_build_object('neu',neu,'platz',kf.tagesplatz(i,'schlacht'));
+  end if;
+  update kf.spieler set rekord=p_sek, rekord_am=now() where id=i and rekord < p_sek; neu := found;
+  delete from kf.woche where montag < mo-56;
+  insert into kf.woche as w(spieler,montag,rekord) values(i,mo,p_sek)
+    on conflict(spieler,montag) do update set rekord=excluded.rekord, am=now() where w.rekord < excluded.rekord;
+  select 1+count(*) into platz from kf.spieler x, kf.spieler m where m.id=i and x.id<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.rekord_am<m.rekord_am));
+  select 1+count(*) into wplatz from kf.woche x, kf.woche m where m.spieler=i and m.montag=mo and x.montag=mo and x.spieler<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.am<m.am));
+  return json_build_object('neu',neu,'platz',platz,'woche',wplatz);
+end $$;
+notify pgrst, 'reload schema';
