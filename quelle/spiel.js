@@ -486,7 +486,7 @@ function draw(g,now){
   /* Warnungen: Einschlagringe und Glutfeld */
   if(g.zone){const q=g.zone,u=.35+.3*Math.abs(Math.sin(now*10));c.globalAlpha=u;for(const x of q.x2!=null?[q.x,q.x2]:[q.x])poly(c,[[X(x-.33,FZ-2),Y(FZ-2)],[X(x+.33,FZ-2),Y(FZ-2)],[X(x+.33,-6),Y(-6)],[X(x-.33,-6),Y(-6)]],'#e0332b');c.globalAlpha=1}
   if(g.tut&&g.tut.x!=null){c.globalAlpha=.35+.25*Math.sin(now*5);poly(c,[[X(g.tut.x-.3,FZ-3),Y(FZ-3)],[X(g.tut.x+.3,FZ-3),Y(FZ-3)],[X(g.tut.x+.3,-6),Y(-6)],[X(g.tut.x-.3,-6),Y(-6)]],'#ffc23d');c.globalAlpha=1}
-  if(g.rg==='wind'&&g.n>0){const v=g.wind,n=Math.ceil(Math.abs(v)*6),d=v<0?-1:1;for(let i=0;i<n;i++){const x=W/2+d*(i*19-(n-1)*9.5),y=H*.555;poly(c,[[x-d*9,y-13],[x+d*11,y],[x-d*9,y+13]],'#3a1626');poly(c,[[x-d*6,y-8],[x+d*6.5,y],[x-d*6,y+8]],'#fff')}}
+  if(g.rg==='wind'&&g.n>0){const v=g.wind,n=Math.ceil(Math.abs(v)*6),d=v<0?-1:1;txt('Wind',W/2,H*.555-28,19);for(let i=0;i<n;i++){const x=W/2+d*(i*19-(n-1)*9.5),y=H*.555;poly(c,[[x-d*9,y-13],[x+d*11,y],[x-d*9,y+13]],'#3a1626');poly(c,[[x-d*6,y-8],[x+d*6.5,y],[x-d*6,y+8]],'#fff')}}
   for(const w of g.sh){const u=w.t/w.T,x=X(w.x1,0),y=Y(0);c.strokeStyle='#d8443c';c.lineWidth=4;c.beginPath();c.ellipse(x,y,hw*.19*(1.5-.5*u),hw*.07*(1.5-.5*u),0,0,7);c.stroke()}
   const m=Math.min(g.n,75),P=[],im=guard[g.w>=5?2:g.w>=2?1:0];
   for(let i=0;i<m;i++){const r=.036*Math.sqrt(i),a=i*2.4;P.push([Math.sin(a)*r,Math.cos(a)*r*13,i])}
@@ -690,6 +690,7 @@ function uhr(){
 function hud(){
   uhr();
   const a=G.mode==='level'?area(G.L):'Belagerung '+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
+  const r=G.mode==='level'?regel(G.L):null;$('regel').hidden=!r;$('battle').classList.toggle('mitregel',!!r);if(r)$('regel').textContent='Sonderregel '+r.n;
   if(a+b!==hudT){hudT=a+b;$('lv').textContent=a;$('st').textContent=b}
   $('fill').style.width=(G.mode==='level'?(f?clamp(f.hp/f.max,0,1):clamp(G.t/BOSS[2],0,1)):(G.t%18)/18)*100+'%';
   $('cool').style.transform='scaleY('+clamp(G.cool/G.cdm,0,1)+')';

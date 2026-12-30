@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.6.1'; window.KF_MIN = '1.3.0';
+window.KF_VERSION = '1.6.2'; window.KF_MIN = '1.3.0';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -205,6 +205,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #hud svg{width:22px;height:22px;fill:currentColor}
 #prog{flex:1;background:var(--ink);color:var(--paper);border-radius:12px;padding:5px 12px 9px;font-size:15px}
 #prog p{margin:0;display:flex;justify-content:space-between}
+#prog p{gap:8px;white-space:nowrap}#lv{overflow:hidden;text-overflow:ellipsis}#st{flex:none}@media(max-width:350px){#prog{font-size:13px;padding-inline:9px}}
+#prog #regel{display:block;font-size:13px;line-height:1.2;margin-bottom:4px;color:var(--gold)}#battle.mitregel #ziele{top:82px}
 #bar{height:7px;border-radius:4px;background:#ffffff33;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--gold)}
 #ziele{position:absolute;top:64px;left:0;right:0;display:flex;justify-content:center;gap:8px;pointer-events:none}#ziele div{background:var(--ink);color:var(--paper);border-radius:12px;padding:3px 10px;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}#ziele b{font-size:19px;color:var(--gold);display:inline-block}#uhrt{min-width:59px}#ziele .knapp{background:var(--gold);color:var(--ink)}#ziele .knapp b{color:var(--ink)}#ziele .zu{opacity:.75}#ziele .zu b{color:var(--paper)}
 #skill{position:absolute;right:max(14px,calc(50vw - 290px));bottom:18px;width:78px;height:78px;border-radius:50%;padding:0;background:var(--wine);color:#fff;font-size:15px;line-height:1.1;box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold);overflow:hidden}
@@ -216,7 +218,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   <canvas id="cv" aria-label="Schlachtfeld"></canvas>
   <div id="hud">
     <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
-    <div id="prog"><p><span id="lv"></span><span id="st"></span></p><div id="bar"><i id="fill"></i></div></div>
+    <div id="prog"><p><span id="lv"></span><span id="st"></span></p><p id="regel" hidden></p><div id="bar"><i id="fill"></i></div></div>
     <button id="snd" aria-label="Ton"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path id="wave" d="M15.5 8a5 5 0 0 1 0 8zM16 4.5v2a6 6 0 0 1 0 11v2a8 8 0 0 0 0-15z"/></svg></button>
   </div>
   <div id="ziele" hidden><div id="uhr" role="timer"><b id="uhrt"></b><span id="uhrz"></span></div><div id="tref"><b id="treft"></b><span id="trefz"></span></div></div>
@@ -763,7 +765,7 @@ function draw(g,now){
   /* Warnungen: Einschlagringe und Glutfeld */
   if(g.zone){const q=g.zone,u=.35+.3*Math.abs(Math.sin(now*10));c.globalAlpha=u;for(const x of q.x2!=null?[q.x,q.x2]:[q.x])poly(c,[[X(x-.33,FZ-2),Y(FZ-2)],[X(x+.33,FZ-2),Y(FZ-2)],[X(x+.33,-6),Y(-6)],[X(x-.33,-6),Y(-6)]],'#e0332b');c.globalAlpha=1}
   if(g.tut&&g.tut.x!=null){c.globalAlpha=.35+.25*Math.sin(now*5);poly(c,[[X(g.tut.x-.3,FZ-3),Y(FZ-3)],[X(g.tut.x+.3,FZ-3),Y(FZ-3)],[X(g.tut.x+.3,-6),Y(-6)],[X(g.tut.x-.3,-6),Y(-6)]],'#ffc23d');c.globalAlpha=1}
-  if(g.rg==='wind'&&g.n>0){const v=g.wind,n=Math.ceil(Math.abs(v)*6),d=v<0?-1:1;for(let i=0;i<n;i++){const x=W/2+d*(i*19-(n-1)*9.5),y=H*.555;poly(c,[[x-d*9,y-13],[x+d*11,y],[x-d*9,y+13]],'#3a1626');poly(c,[[x-d*6,y-8],[x+d*6.5,y],[x-d*6,y+8]],'#fff')}}
+  if(g.rg==='wind'&&g.n>0){const v=g.wind,n=Math.ceil(Math.abs(v)*6),d=v<0?-1:1;txt('Wind',W/2,H*.555-28,19);for(let i=0;i<n;i++){const x=W/2+d*(i*19-(n-1)*9.5),y=H*.555;poly(c,[[x-d*9,y-13],[x+d*11,y],[x-d*9,y+13]],'#3a1626');poly(c,[[x-d*6,y-8],[x+d*6.5,y],[x-d*6,y+8]],'#fff')}}
   for(const w of g.sh){const u=w.t/w.T,x=X(w.x1,0),y=Y(0);c.strokeStyle='#d8443c';c.lineWidth=4;c.beginPath();c.ellipse(x,y,hw*.19*(1.5-.5*u),hw*.07*(1.5-.5*u),0,0,7);c.stroke()}
   const m=Math.min(g.n,75),P=[],im=guard[g.w>=5?2:g.w>=2?1:0];
   for(let i=0;i<m;i++){const r=.036*Math.sqrt(i),a=i*2.4;P.push([Math.sin(a)*r,Math.cos(a)*r*13,i])}
@@ -967,6 +969,7 @@ function uhr(){
 function hud(){
   uhr();
   const a=G.mode==='level'?area(G.L):'Belagerung '+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
+  const r=G.mode==='level'?regel(G.L):null;$('regel').hidden=!r;$('battle').classList.toggle('mitregel',!!r);if(r)$('regel').textContent='Sonderregel '+r.n;
   if(a+b!==hudT){hudT=a+b;$('lv').textContent=a;$('st').textContent=b}
   $('fill').style.width=(G.mode==='level'?(f?clamp(f.hp/f.max,0,1):clamp(G.t/BOSS[2],0,1)):(G.t%18)/18)*100+'%';
   $('cool').style.transform='scaleY('+clamp(G.cool/G.cdm,0,1)+')';
