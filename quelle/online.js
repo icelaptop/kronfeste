@@ -48,7 +48,7 @@
     neu: '', muss: false, zuletzt: 0,
     zeige(offline) {
       const t = 'Version ' + KF_VERSION + (KF.neu ? ', nicht mehr aktuell' : offline ? ', gerade nicht prüfbar' : ', aktuell');
-      for (const i of ['ver', 'ver2']) D(i).textContent = t; D('upd').hidden = !KF.neu; D('upd').textContent = 'Neue Version ' + KF.neu + ' laden';
+      D('ver').textContent = t; D('upd').hidden = !KF.neu; D('upd').textContent = 'Neue Version ' + KF.neu + ' laden';
     },
     async pruefen(sofort) {
       if (!sofort && Date.now() - KF.zuletzt < 60000) return; KF.zuletzt = Date.now();
@@ -59,12 +59,16 @@
       } catch (e) { KF.zeige(true); }
     },
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
+    profil() {
+      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del']) D(i).hidden = true;
+      D('konto').textContent = rank() + ', ' + (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
+      D('profil').hidden = false;
+    },
     melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Spielversion, Gebiet, Browser und Bildschirmgröße' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
     lage() { return ['v' + KF_VERSION, 'Gebiet ' + S.L, G ? (G.mode === 'level' ? 'Angriff ' + G.L : 'Belagerung') + ' ' + Math.floor(G.t) + ' s' : 'Burg', innerWidth + 'x' + innerHeight, navigator.userAgent.slice(0, 200)].concat(FEHLER).join(' | ').slice(0, 800); },
     async board(art) {
       art = art === 'woche' ? 'woche' : 'gesamt'; D('tw').className = art === 'woche' ? 'main' : ''; D('tg').className = art === 'woche' ? '' : 'main';
       D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
-      D('konto').textContent = KF.nick ? 'Angemeldet als ' + KF.nick : 'Du spielst als Gast. Dein Spielstand liegt nur in diesem Browser.'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick;
       try {
         const L = (await rpc('rangliste', { ...T(), p_art: art })).liste; D('rows').textContent = '';
         for (const p of L) {
@@ -77,7 +81,8 @@
     }
   };
   addEventListener('DOMContentLoaded', () => {
-    D('mbtn').onclick = KF.melden; D('mzu').onclick = () => { D('meld').hidden = true; }; D('meld').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('meld').hidden = true; });
+    D('prof').onclick = KF.profil; D('przu').onclick = () => { D('profil').hidden = true; }; D('profil').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('profil').hidden = true; });
+    D('mzu').onclick = () => { D('meld').hidden = true; }; D('meld').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('meld').hidden = true; });
     D('mform').onsubmit = async e => {
       e.preventDefault(); const t = D('mtext').value.trim(); if (t.length < 10) { D('mmsg').textContent = 'Bitte beschreib den Fehler etwas genauer.'; return; }
       D('msend').disabled = true; D('mmsg').textContent = 'Wird gesendet …';
@@ -99,7 +104,7 @@
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;
     const GK = 'kronfeste_gast', GS = 'kronfeste1_*gast';
-    KF.konto = () => { D('board').hidden = true; D('hub').hidden = false; D('gast').textContent = 'Weiter als Gast'; D('uebern').hidden = false; D('login').hidden = false; };
+    KF.konto = () => { D('board').hidden = true; D('profil').hidden = true; D('hub').hidden = false; D('gast').textContent = 'Weiter als Gast'; D('uebern').hidden = false; D('login').hidden = false; };
     D('anlegen').onclick = KF.konto;
     D('gast').onclick = () => { D('login').hidden = true; if (KF.gast) return; KF.gast = true; try { localStorage.setItem(GK, '1'); } catch (e) {} hub(); };
     if (KF.gast) save(); else D('login').hidden = false;

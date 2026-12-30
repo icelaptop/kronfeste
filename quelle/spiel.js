@@ -625,7 +625,7 @@ function reward(g){
 }
 /* ---------- Einstellungen, Einführung, Teilen ---------- */
 function schalter(f){return[['Musik '+(S.mus?'an':'aus'),()=>{S.mus=!S.mus;audio();save();icons();f()},{half:1,on:S.mus}],['Effekte '+(S.snd?'an':'aus'),()=>{S.snd=!S.snd;audio();save();icons();f()},{half:1,on:S.snd}]]}
-function optionen(){card('Einstellungen','Version '+KF_VERSION,schalter(optionen).concat([['Fehler melden',KF.melden],['Schließen',shut,M]]))}
+function optionen(){card('Einstellungen',$('ver').textContent,schalter(optionen).concat([['Fehler melden',KF.melden],['Impressum und Datenschutz',()=>{location.href='recht.html'}],['Schließen',shut,M]]))}
 var LEHRE=[
   {x:.76,t:'Zieh deinen Trupp nach rechts. Jedes Fass dort bringt dir neue Soldaten.',ok:g=>g.cr[1]>=2},
   {x:-.76,t:'Jetzt nach links. Fässer mit Bogen machen deine Pfeile stärker.',ok:g=>g.w>=1},
@@ -638,9 +638,29 @@ function lehre(i){
   const q=LEHRE[i];G.tut={i,x:q.x,halt:i<4,t:G.t};if(i===3)G.cool=0;$('tutt').textContent=q.t;$('tut').hidden=false;$('skill').classList.toggle('ruf',i===3);
 }
 function lehrer(){const u=G.tut,q=LEHRE[u.i];if(u.halt&&(q.x!=null?Math.abs(G.x-q.x)<.24:G.sk>0))u.halt=false;if(q.ok(G))lehre(u.i+1)}
-async function teilen(t,b){
-  const d={title:'Kronfeste',text:'Ich habe in Kronfeste eine Belagerung '+t+' Sekunden lang gehalten. Schaffst du mehr?',url:location.origin+'/'};
-  try{if(navigator.share)return await navigator.share(d);await navigator.clipboard.writeText(d.text+' '+d.url);b.textContent='Kopiert, jetzt einfügen'}catch(e){if(e.name!=='AbortError')b.textContent=d.url.replace(/^https?:..|.$/g,'')}
+/* Ergebnis als Bild. Die Burg darauf ist die eigene, der Link steht im Bild und im Text */
+async function bild(t,k,neu){
+  const im=new Image();im.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 360 360"><defs><linearGradient id="h" x2="0" y2="1"><stop stop-color="#e9785f"/><stop offset="1" stop-color="#ffdc9e"/></linearGradient></defs><rect width="360" height="360" fill="url(#h)"/><circle cx="296" cy="150" r="27" fill="#fff1c2"/>`+P('M0 250L70 165L130 225L200 150L280 220L360 160V300H0Z','#cf7a7a')+P('M0 262Q90 222 180 250T360 240V320H0Z','#b8653f')+P('M0 360V285Q90 252 180 272T360 268V360Z','#8a9c45')+[[22,292],[58,282],[306,280],[342,294]].map(([x,y],n)=>P(`M${x-3} ${y}h6v-16h-6Z`,'#5a3426')+`<ellipse cx="${x}" cy="${y-28}" rx="15" ry="19" fill="${n%2?'#d4572f':'#e08a3a'}"/><ellipse cx="${x+5}" cy="${y-26}" rx="9" ry="14" fill="${n%2?'#ad3f27':'#c26a28'}"/>`).join('')+`<g transform="translate(180 283) scale(.74)">${ART.burg(S.b.burg)}</g></svg>`);
+  await im.decode();await document.fonts.load('60px "Lilita One"');
+  return mk(1080,1080,q=>{
+    const alt=c;q.drawImage(im,0,0,1080,1080);c=q;
+    try{
+      txt('Kronfeste',540,70,60,'#fff4e0');txt(num(t)+' Sekunden',540,192,148,'#ffc23d');txt(neu?'Neuer Rekord in der Belagerung!':'Belagerung gehalten',540,305,54);
+      for(const [x,y,z] of [[250,905,1],[340,925,1],[740,925,1],[830,905,1],[430,940,1],[650,940,1]])q.drawImage(guard[z],x-55,y-100,110,120);q.drawImage(heroS[S.hero],540-85,775,170,193);
+      q.fillStyle='#3a1626';q.fillRect(0,950,1080,130);txt((KF.nick?KF.nick+', ':'')+num(k)+' Gegner besiegt',540,988,38);txt('Schaffst du mehr?  '+location.host,540,1042,46,'#ffc23d');
+    }finally{c=alt}
+  });
+}
+async function teilen(t,k,neu){
+  const text='Ich habe in Kronfeste eine Belagerung '+t+' Sekunden lang gehalten'+(neu?', mein neuer Rekord':'')+'. Schaffst du mehr?\n'+location.origin+'/',a=$('tpic'),b=$('ttext');
+  $('tmsg').textContent='';$('tbild').removeAttribute('src');a.disabled=true;a.textContent='Bild wird erstellt …';b.textContent=navigator.share?'Nur Text mit Link teilen':'Text mit Link kopieren';$('teil').hidden=false;
+  const los=async d=>{try{await navigator.share(d)}catch(e){if(e.name!=='AbortError')$('tmsg').textContent='Das Teilen hat hier nicht geklappt.'}};
+  b.onclick=async()=>{if(navigator.share)return los({text});try{await navigator.clipboard.writeText(text);$('tmsg').textContent='Kopiert, du kannst es jetzt einfügen.'}catch(e){$('tmsg').textContent=text}};
+  try{
+    const cv2=await bild(t,k,neu),blob=await new Promise(r=>cv2.toBlob(r,'image/png')),f=new File([blob],'kronfeste-'+t+'-sekunden.png',{type:'image/png'}),kann=navigator.canShare&&navigator.canShare({files:[f],text});
+    const url=cv2.toDataURL('image/jpeg',.9);$('tbild').src=url;a.disabled=false;a.textContent=kann?'Bild mit Text teilen':'Bild speichern';
+    a.onclick=()=>{if(kann)return los({files:[f],text});const l=document.createElement('a');l.href=cv2.toDataURL('image/png');l.download=f.name;l.click()};
+  }catch(e){a.textContent='Bild hier nicht möglich'}
 }
 function finish(){
   mode='end';lehrAus();$('skill').hidden=true;const g=G,c=reward(g),old0=S.L;S.gold+=c;tally(g);S.day.p.gold=(S.day.p.gold||0)+c;
@@ -657,7 +677,7 @@ function finish(){
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+up,[['Burg ausbauen',hub,M],['Nochmal angreifen',again]]);
   }else{
     const t=Math.floor(g.t),r=t>S.best;if(r)S.best=t;save();
-    card(r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',e=>teilen(t,e.currentTarget)]].concat(KF.gast?[['Konto anlegen',()=>{hub();shut();KF.konto()}]]:[]));
+    card(r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]].concat(KF.gast?[['Konto anlegen',()=>{hub();shut();KF.konto()}]]:[]));
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
@@ -702,7 +722,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)KF.pruefen
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k]');if(g)build(g.dataset.k)});
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}
-$('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio();save();icons()};$('opt').onclick=optionen;$('tutx').onclick=()=>lehre(9);
+$('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio();save();icons()};$('opt').onclick=optionen;$('tzu').onclick=()=>{$('teil').hidden=true};$('tutx').onclick=()=>lehre(9);
 for(const t of ['pointerup','click'])addEventListener(t,()=>{if(!AC||AC.state!=='running')audio()},true);
 $('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
 $('fight').onclick=()=>start('level');$('tomap').onclick=map;$('home').onclick=hub;$('tasks').onclick=tasks;$('land').addEventListener('click',e=>{const g=e.target.closest('[data-l]');if(g)place(+g.dataset.l)});$('siege').onclick=()=>start('endlos');
