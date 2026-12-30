@@ -8,6 +8,11 @@ Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe.
 - `bauen.py` baut daraus die fertige Seite in `public/`. Nur dieser Ordner wird veröffentlicht.
 - `datenbank.sql` legt Tabellen und Funktionen in Supabase an.
 
+## Betrieb (SQL Editor)
+
+- Fehlermeldungen lesen: `select m.am, s.nick, m.text, m.info from kf.meldung m left join kf.spieler s on s.id=m.spieler where not erledigt order by am desc;`
+- Tägliche Sicherung: `kf.sicherung`, zurückholen mit `select kf.wiederherstellen(datum)` oder für ein Konto mit `select kf.wiederherstellen(datum, nickname)`.
+
 ## Ändern und veröffentlichen
 
 1. Dateien in `quelle/` ändern und die Nummer in `quelle/version.js` hochzählen. Offene Spiele bekommen dann einen Hinweis.

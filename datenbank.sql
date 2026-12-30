@@ -650,3 +650,117 @@ do $$ begin
   end if;
 end $$;
 notify pgrst, 'reload schema';
+
+-- Fehlermeldungen, sowie Härtung der Sicherung
+create table if not exists kf.meldung(
+  id bigint generated always as identity primary key, am timestamptz not null default now(),
+  spieler bigint references kf.spieler on delete cascade, text text not null, info text not null default '', erledigt boolean not null default false);
+create index if not exists meldung_zeit on kf.meldung(am);
+create index if not exists meldung_spieler on kf.meldung(spieler);
+alter table kf.meldung enable row level security;
+create or replace function public.kf_melden(p_token text, p_text text, p_info text) returns json
+language plpgsql security definer set search_path='' as $$
+declare t text;
+begin
+  if length(coalesce(p_text,'')) > 1000 or length(coalesce(p_info,'')) > 800 then return json_build_object('fehler','text'); end if;
+  t := trim(regexp_replace(coalesce(p_text,''),'[\x01-\x09\x0b-\x1f\x7f]',' ','g'));
+  if length(t) < 10 then return json_build_object('fehler','text'); end if;
+  if kf.zu_oft('meldung',5) or (select count(*) from kf.meldung where am > now()-interval '1 day') >= 200
+     or (select count(*) from kf.meldung) >= 5000 then return json_build_object('fehler','oft'); end if;
+  perform kf.merken('meldung');
+  insert into kf.meldung(spieler,text,info) values(kf.wer(p_token), t, regexp_replace(coalesce(p_info,''),'[\x01-\x1f\x7f]',' ','g'));
+  return json_build_object('ok',true);
+end $$;
+revoke execute on function public.kf_melden(text,text,text) from public;
+grant execute on function public.kf_melden(text,text,text) to anon, authenticated;
+
+-- Selbst gelöschte Konten merken (nur die interne Nummer), damit keine Sicherung sie zurückbringt
+create table if not exists kf.geloescht(id bigint primary key, am timestamptz not null default now());
+alter table kf.geloescht enable row level security;
+create or replace function public.kf_loeschen(p_token text, p_pw text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); s kf.spieler;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select * into s from kf.spieler where id=i for update;
+  if s.gesperrt_bis > now() then return json_build_object('fehler','gesperrt'); end if;
+  if s.pw <> extensions.crypt(left(coalesce(p_pw,''),72),s.pw) then
+    update kf.spieler set fehlversuche = case when s.fehlversuche >= 9 then 0 else s.fehlversuche+1 end,
+      gesperrt_bis = case when s.fehlversuche >= 9 then now()+interval '15 minutes' end where id=i;
+    return json_build_object('fehler','falsch'); end if;
+  insert into kf.geloescht(id) values(i) on conflict do nothing;
+  delete from kf.spieler where id=i; return json_build_object('ok',true);
+end $$;
+create or replace function kf.aufraeumen() returns void language sql set search_path='' as $$
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  delete from kf.sitzung where bis < now();
+  delete from kf.meldung where am < now()-interval '6 months';
+  delete from kf.geloescht where am < now()-interval '30 days';
+  insert into kf.geloescht(id) select id from kf.spieler where zuletzt < now()-interval '24 months' on conflict do nothing;
+  delete from kf.spieler where zuletzt < now()-interval '24 months' $$;
+
+-- Spielstände höchstens 6000 Zeichen (reicht für mehrere hundert Gebiete)
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 6000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  l := (p_stand->>'L')::int;
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+  end if;
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 60-heute));
+  update kf.spieler set stand=p_stand, zuletzt=now(), gebiete=gebiete+plus, sterne=kf.sterne(p_stand, a.gebiete+plus), uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  return json_build_object('ok',true);
+end $$;
+
+-- Sicherung: Platz begrenzen, damit aufgeblähte Spielstände die Datenbank nicht füllen können
+create or replace function kf.sichern() returns text language plpgsql set search_path='' as $$
+declare n int; t date := (now() at time zone 'Europe/Vienna')::date; gross boolean; alt date;
+begin
+  select count(*), coalesce(sum(length(stand::text)),0) > 60000000 into n, gross from kf.spieler;
+  insert into kf.sicherung(tag,spieler,daten) values(t, n, jsonb_build_object(
+      'spieler',(select coalesce(jsonb_agg(case when gross then to_jsonb(s)-'stand' else to_jsonb(s) end),'[]'::jsonb) from kf.spieler s),
+      'woche',(select coalesce(jsonb_agg(to_jsonb(w)),'[]'::jsonb) from kf.woche w)))
+    on conflict(tag) do update set am=now(), spieler=excluded.spieler, daten=excluded.daten;
+  delete from kf.sicherung where tag <= t-14;
+  while (select count(*) > 2 and sum(pg_column_size(daten)) > 120000000 from kf.sicherung) loop
+    select min(tag) into alt from kf.sicherung; delete from kf.sicherung where tag=alt;
+  end loop;
+  return n||' Spieler gesichert am '||t||case when gross then ' (ohne Spielstände)' else '' end;
+end $$;
+-- Nur für den Betreiber. Fehlende Konten kommen zurück, außer sie wurden bewusst gelöscht.
+-- Mit Nickname wird bei einem vorhandenen Konto nur der Spielfortschritt zurückgesetzt. Passwort, Code und Anmeldungen bleiben aktuell.
+create or replace function kf.wiederherstellen(p_tag date, p_nick text default null) returns text language plpgsql set search_path='' as $$
+declare d jsonb; n int := 0; r kf.spieler; da boolean;
+begin
+  select daten into d from kf.sicherung where tag=p_tag;
+  if d is null then return 'Keine Sicherung vom '||p_tag; end if;
+  for r in select x.* from jsonb_populate_recordset(null::kf.spieler, d->'spieler') x
+    where (p_nick is null or lower(x.nick)=lower(p_nick)) and not exists(select 1 from kf.geloescht g where g.id=x.id) loop
+    da := exists(select 1 from kf.spieler where id=r.id);
+    if da and p_nick is null then continue; end if;
+    if da then
+      update kf.spieler set stand=coalesce(r.stand,stand), rekord=r.rekord, rekord_am=r.rekord_am, gebiete=r.gebiete, sterne=r.sterne where id=r.id;
+    else
+      insert into kf.spieler overriding system value select r.* on conflict do nothing;
+      if not found then continue; end if;
+    end if;
+    n := n+1;
+    insert into kf.woche select w.* from jsonb_populate_recordset(null::kf.woche, d->'woche') w where w.spieler=r.id on conflict do nothing;
+  end loop;
+  return n||' Konten wiederhergestellt';
+end $$;
+revoke all on all tables in schema kf from public, anon, authenticated;
+revoke all on all sequences in schema kf from public, anon, authenticated;
+revoke execute on all functions in schema kf from public, anon, authenticated;
+notify pgrst, 'reload schema';

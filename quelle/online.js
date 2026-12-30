@@ -16,6 +16,9 @@
   function drop() { try { localStorage.removeItem(SK); if (sess) localStorage.removeItem('kronfeste1_' + sess.nick.toLowerCase()); } catch (e) {} }
   const T = () => ({ p_token: sess && sess.token });
   let gast = false; try { gast = !sess && localStorage.getItem('kronfeste_gast') === '1'; } catch (e) {}
+  /* Die letzten technischen Fehler für eine Fehlermeldung merken, sie bleiben bis dahin im Browser */
+  const FEHLER = [], merk = m => { FEHLER.push(String(m).slice(0, 160)); if (FEHLER.length > 3) FEHLER.shift(); };
+  addEventListener('error', e => merk(e.message + ' (' + e.lineno + ':' + e.colno + ')')); addEventListener('unhandledrejection', e => merk(e.reason && e.reason.message || e.reason));
   const KF = window.KF = {
     nick: sess ? sess.nick : '', gast,
     doc: {
@@ -56,6 +59,8 @@
       } catch (e) { KF.zeige(true); }
     },
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
+    melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Spielversion, Gebiet, Browser und Bildschirmgröße' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
+    lage() { return ['v' + KF_VERSION, 'Gebiet ' + S.L, G ? (G.mode === 'level' ? 'Angriff ' + G.L : 'Belagerung') + ' ' + Math.floor(G.t) + ' s' : 'Burg', innerWidth + 'x' + innerHeight, navigator.userAgent.slice(0, 200)].concat(FEHLER).join(' | ').slice(0, 800); },
     async board(art) {
       art = art === 'woche' ? 'woche' : 'gesamt'; D('tw').className = art === 'woche' ? 'main' : ''; D('tg').className = art === 'woche' ? '' : 'main';
       D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
@@ -72,6 +77,14 @@
     }
   };
   addEventListener('DOMContentLoaded', () => {
+    D('mbtn').onclick = KF.melden; D('mzu').onclick = () => { D('meld').hidden = true; }; D('meld').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('meld').hidden = true; });
+    D('mform').onsubmit = async e => {
+      e.preventDefault(); const t = D('mtext').value.trim(); if (t.length < 10) { D('mmsg').textContent = 'Bitte beschreib den Fehler etwas genauer.'; return; }
+      D('msend').disabled = true; D('mmsg').textContent = 'Wird gesendet …';
+      try { const d = await rpc('melden', { ...T(), p_text: t, p_info: KF.lage() }); if (d.fehler) D('mmsg').textContent = d.fehler === 'oft' ? 'Gerade sind schon viele Meldungen eingegangen. Bitte später nochmal.' : 'Die Meldung ist zu kurz oder zu lang.'; else { D('mmsg').textContent = 'Danke! Deine Meldung ist angekommen.'; D('mtext').value = ''; D('mtext').disabled = true; D('msend').hidden = true; } }
+      catch (x) { D('mmsg').textContent = MSG.netz + ' Dein Text bleibt hier stehen.'; }
+      D('msend').disabled = false;
+    };
     D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche');
     D('upd').onclick = KF.laden; KF.zeige(); KF.pruefen(true); setInterval(() => KF.pruefen(), 300000);
     const zeigCode = (c, f) => { D('codebox').hidden = false; D('codetxt').textContent = c; D('codeok').onclick = () => { D('codebox').hidden = true; f(); }; };
