@@ -16,3 +16,7 @@ Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe.
 3. Den Ordner bei einem Anbieter für statische Seiten hochladen, zum Beispiel Cloudflare Pages.
 
 Die Schriften Lilita One und Nunito stehen unter der SIL Open Font License, siehe `schrift/`.
+
+## Lizenz
+
+MIT, siehe `LICENSE`.
