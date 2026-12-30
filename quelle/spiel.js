@@ -649,7 +649,7 @@ function card(t,x,acts,pic){
   $('pic').hidden=!pic;if(pic)$('pic').src=pic;
   $('ti').textContent=t;$('tx').textContent=x;$('acts').textContent='';
   acts.forEach(([l,f,o={}],i)=>{const b=document.createElement('button');b.id='act'+i;if(o.img){const m=new Image();m.src=o.img;m.alt='';b.append(m);const s=document.createElement('span');s.textContent=l;b.append(s)}else b.textContent=l;if(o.sub){const m=document.createElement('small');m.textContent=o.sub;b.append(m)}if(o.main)b.className='main';if(o.on)b.className='on';if(o.half)b.classList.add('half');if(o.img)b.classList.add('img');if(o.bar!=null)b.style.background=`linear-gradient(90deg,#e9b860 ${o.bar*100}%,#f3d9b1 0)`,b.style.opacity=1;b.disabled=!!o.off;if(/^[★☆]/.test(l))b.className='star';b.onclick=f;$('acts').append(b)});
-  $('veil').hidden=false;
+  $('veil').hidden=false;$('card').scrollTop=0;
 }
 var shut=()=>{$('veil').hidden=true},M={main:1};
 function hub(){
@@ -702,7 +702,7 @@ function map(){
 }
 function place(l){
   const t=theme(l),m=starsAt(l),won=l<S.L;
-  card(l+'. '+area(l),'Endgegner: '+CHEF[t]+'. '+(regel(l)?(regel(l).z>1?'Sonderregeln sind ':'Sonderregel ist ')+regel(l).n+'. '+regel(l).d+'. ':'')+(won?'Jeder neue Stern bringt '+num(20+5*l)+' Gold sofort und 6 Gold pro Stunde. Die übrige Beute ist beim Wiederholen kleiner.':'Dieses Gebiet ist als Nächstes dran.'),
+  card(l+'. '+area(l),'Endgegner: '+CHEF[t]+'. '+(regel(l)?(regel(l).z>1?'Sonderregeln sind ':'Sonderregel ist ')+regel(l).n+'. '+regel(l).d+'. ':'')+(won&&m===7?'Alle Sterne geholt. Die Beute ist beim Wiederholen kleiner.':won?'Jeder neue Stern bringt '+num(20+5*l)+' Gold sofort und 6 Gold pro Stunde. Die übrige Beute ist beim Wiederholen kleiner.':'Dieses Gebiet ist als Nächstes dran.'),
     STAR.map(([b,n])=>[(m&b?'★ ':'☆ ')+n,()=>{},{off:1}]).concat([[won?'Nochmal spielen':'Angreifen',()=>start('level',l),M],['Schließen',shut]]),art(t).b[0].toDataURL());
 }
 function start(m,L,tag){
