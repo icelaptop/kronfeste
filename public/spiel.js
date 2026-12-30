@@ -13,7 +13,7 @@ function sauber(o){
 try{const o=localStorage.getItem(KEY);if(o)S=sauber(JSON.parse(o))}catch(e){}
 /* Gespeichert wird doppelt: sofort im Browser und dauerhaft im privaten Speicher des Kontos */
 var CL={doc:null,ready:false,busy:false,dirty:false,st:'load'};
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}CL.dirty=true;push()}
+function save(){if(!KF.nick)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}CL.dirty=true;push()}
 var further=(a,b)=>{const sum=o=>Object.values(o||{}).reduce((x,y)=>x+(+y||0),0),k=s=>[s.L||1,sum(s.b),sum(s.hx),sum(s.st),s.gold||0],p=k(a),q=k(b);for(let i=0;i<5;i++)if(p[i]!==q[i])return p[i]>q[i];return false};
 function status(s){CL.st=s;const e=$('saved');if(e)e.textContent={load:'Spielstand wird geladen …',ok:'Spielstand gespeichert',busy:'Wird gespeichert …',off:'Dauerhaftes Speichern hier nicht möglich',err:'Speichern fehlgeschlagen, neuer Versuch folgt'}[s]}
 async function push(){
@@ -491,7 +491,7 @@ function card(t,x,acts,pic){
 var shut=()=>{$('veil').hidden=true},M={main:1};
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
-  const m=clamp((Date.now()-S.ts)/6e4,0,480),e=Math.floor(m*income());G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();
+  const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();
   if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
   else if(!S.seen&&KF.nick&&CL.ready){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
 }
