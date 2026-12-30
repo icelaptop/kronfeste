@@ -352,3 +352,121 @@ revoke execute on all functions in schema kf from public, anon, authenticated;
 revoke execute on function public.kf_puls(text,uuid,int,int,int), public.kf_ende(text,uuid,int,int), public.kf_passwort(text,text,text) from public;
 grant execute on function public.kf_puls(text,uuid,int,int,int), public.kf_ende(text,uuid,int,int), public.kf_passwort(text,text,text) to anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- Wochenwertung und Wiederherstellungscode
+create table if not exists kf.woche(
+  spieler bigint not null references kf.spieler on delete cascade, montag date not null,
+  rekord int not null, am timestamptz not null default now(), primary key(spieler, montag));
+create index if not exists woche_rang on kf.woche(montag, rekord desc, am);
+alter table kf.woche enable row level security;
+alter table kf.spieler add column if not exists code bytea;
+create or replace function kf.montag(t timestamptz) returns date language sql stable set search_path='' as $$
+  select date_trunc('week', t at time zone 'Europe/Vienna')::date $$;
+insert into kf.woche(spieler,montag,rekord,am)
+  select id, kf.montag(rekord_am), rekord, rekord_am from kf.spieler where rekord>0 and rekord_am is not null and kf.montag(rekord_am)=kf.montag(now()) on conflict do nothing;
+
+create or replace function kf.neuer_code(p bigint) returns text language plpgsql set search_path='' as $$
+declare z text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; b bytea := extensions.gen_random_bytes(20); c text := ''; j int;
+begin
+  for j in 0..19 loop c := c || substr(z, 1 + get_byte(b,j) % 32, 1); end loop;
+  update kf.spieler set code=extensions.digest(c,'sha256') where id=p;
+  return substr(c,1,5)||'-'||substr(c,6,5)||'-'||substr(c,11,5)||'-'||substr(c,16,5);
+end $$;
+
+create or replace function public.kf_registrieren(p_nick text, p_pw text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint;
+begin
+  if p_nick is null or length(p_nick) > 16 or p_nick !~ '^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$' then return json_build_object('fehler','nick'); end if;
+  if lower(p_nick) ~ '(admin|moderator|kronfeste|hitler|nazi|fuck|hure|fotze|nigg|wichs)' then return json_build_object('fehler','verboten'); end if;
+  if p_pw is null or length(p_pw) < 8 or octet_length(p_pw) > 72 or lower(p_pw)=lower(p_nick) then return json_build_object('fehler','passwort'); end if;
+  if kf.zu_oft('neu',10) or (select count(*) from kf.spieler where erstellt > now()-interval '1 hour') >= 300
+     or (select count(*) from kf.spieler) >= 20000 then return json_build_object('fehler','voll'); end if;
+  if exists(select 1 from kf.spieler where lower(nick)=lower(p_nick)) then return json_build_object('fehler','vergeben'); end if;
+  insert into kf.spieler(nick,pw) values(p_nick, extensions.crypt(p_pw, extensions.gen_salt('bf',10)))
+    on conflict do nothing returning id into i;
+  if i is null then return json_build_object('fehler','vergeben'); end if;
+  perform kf.merken('neu');
+  return json_build_object('token',kf.neue_sitzung(i),'nick',p_nick,'code',kf.neuer_code(i));
+end $$;
+
+create or replace function public.kf_code(p_token text, p_pw text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); s kf.spieler;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select * into s from kf.spieler where id=i for update;
+  if s.gesperrt_bis > now() then return json_build_object('fehler','gesperrt'); end if;
+  if s.pw <> extensions.crypt(left(coalesce(p_pw,''),72), s.pw) then
+    update kf.spieler set fehlversuche = case when s.fehlversuche >= 9 then 0 else s.fehlversuche+1 end,
+      gesperrt_bis = case when s.fehlversuche >= 9 then now()+interval '15 minutes' end where id=i;
+    return json_build_object('fehler','falsch'); end if;
+  return json_build_object('code',kf.neuer_code(i));
+end $$;
+
+create or replace function public.kf_zuruecksetzen(p_nick text, p_code text, p_neu text) returns json
+language plpgsql security definer set search_path='' as $$
+declare s kf.spieler; c text;
+begin
+  if length(coalesce(p_nick,'')) > 16 or length(coalesce(p_code,'')) > 40 then return json_build_object('fehler','code'); end if;
+  if kf.zu_oft('falsch',30) then return json_build_object('fehler','gesperrt'); end if;
+  if p_neu is null or length(p_neu) < 8 or octet_length(p_neu) > 72 or lower(p_neu)=lower(p_nick) then return json_build_object('fehler','passwort'); end if;
+  c := regexp_replace(upper(coalesce(p_code,'')),'[^A-Z0-9]','','g');
+  select * into s from kf.spieler where lower(nick)=lower(p_nick) for update;
+  if s.id is null or s.code is null or length(c)<>20 or s.code <> extensions.digest(c,'sha256') then
+    perform kf.merken('falsch'); return json_build_object('fehler','code'); end if;
+  update kf.spieler set pw=extensions.crypt(p_neu, extensions.gen_salt('bf',10)), fehlversuche=0, gesperrt_bis=null, zuletzt=now() where id=s.id;
+  delete from kf.sitzung where spieler=s.id;
+  return json_build_object('token',kf.neue_sitzung(s.id),'nick',s.nick,'code',kf.neuer_code(s.id));
+end $$;
+
+create or replace function public.kf_ende(p_token text, p_lauf uuid, p_sek int, p_kills int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf; a kf.spieler; neu boolean; platz int; wplatz int; k numeric; soll int; mo date := kf.montag(now());
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  delete from kf.lauf where id=p_lauf and spieler=i returning * into r;
+  if r.id is null or p_sek is null or p_kills is null or p_sek < 1 or p_sek > 400 then return json_build_object('fehler','lauf'); end if;
+  select * into a from kf.spieler where id=i for update;
+  k := (kf.stufe(a.stand,'kas')+kf.stufe(a.stand,'schm')+kf.stufe(a.stand,'sch')+kf.stufe(a.stand,'held'))/4.0;
+  if kf.baukosten(a.stand) > 3000 + (8+3*a.gebiete)*extract(epoch from now()-a.erstellt) then
+    perform kf.markieren(i,'burg'); k := 1; end if;
+  soll := floor((p_sek-1)/15);
+  if r.ungueltig or p_sek < r.sek or p_kills < r.kills or p_kills-r.kills > 25*(p_sek-r.sek)+60
+     or p_sek > extract(epoch from now()-r.start)+3 or p_sek > 230+25*ln(k) or (soll >= 2 and r.pulse = 0) then
+    perform kf.markieren(i,'rekord'); return json_build_object('fehler','lauf'); end if;
+  if p_sek > 190+22*ln(k) then perform kf.markieren(i,'hoch'); end if;
+  if r.pulse < 0.6*soll then perform kf.markieren(i,'luecken'); end if;
+  if p_sek > 60 and p_kills < 3*p_sek then perform kf.markieren(i,'wenigkills'); end if;
+  update kf.spieler set rekord=p_sek, rekord_am=now() where id=i and rekord < p_sek; neu := found;
+  delete from kf.woche where montag < mo-56;
+  insert into kf.woche as w(spieler,montag,rekord) values(i,mo,p_sek)
+    on conflict(spieler,montag) do update set rekord=excluded.rekord, am=now() where w.rekord < excluded.rekord;
+  select 1+count(*) into platz from kf.spieler x, kf.spieler m where m.id=i and x.id<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.rekord_am<m.rekord_am));
+  select 1+count(*) into wplatz from kf.woche x, kf.woche m where m.spieler=i and m.montag=mo and x.montag=mo and x.spieler<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.am<m.am));
+  return json_build_object('neu',neu,'platz',platz,'woche',wplatz);
+end $$;
+
+drop function if exists public.kf_rangliste(text);
+create or replace function public.kf_rangliste(p_token text default null, p_art text default 'gesamt') returns json
+language sql stable security definer set search_path='' as $$
+  with r as (
+    select id,nick,rekord,gebiete,row_number() over(order by rekord desc, rekord_am nulls last, gebiete desc, id) platz
+      from kf.spieler where p_art is distinct from 'woche' and (rekord>0 or gebiete>0)
+    union all
+    select s.id,s.nick,w.rekord,s.gebiete,row_number() over(order by w.rekord desc, w.am, s.id)
+      from kf.woche w join kf.spieler s on s.id=w.spieler where p_art='woche' and w.montag=kf.montag(now()))
+  select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'rekord',rekord,'gebiete',gebiete,'ich',ich) order by platz),'[]'::json))
+  from (select r.*, r.id is not distinct from kf.wer(p_token) ich from r) q where platz<=100 or ich $$;
+
+create or replace function kf.rekord_entfernen(p_nick text) returns text language sql set search_path='' as $$
+  delete from kf.woche where spieler=(select id from kf.spieler where lower(nick)=lower(p_nick));
+  update kf.spieler set rekord=0, rekord_am=null, auffaellig='' where lower(nick)=lower(p_nick) returning 'Rekord entfernt: '||nick $$;
+
+revoke all on all tables in schema kf from public, anon, authenticated;
+revoke execute on all functions in schema kf from public, anon, authenticated;
+revoke execute on function public.kf_code(text,text), public.kf_zuruecksetzen(text,text,text), public.kf_rangliste(text,text) from public;
+grant execute on function public.kf_code(text,text), public.kf_zuruecksetzen(text,text,text), public.kf_rangliste(text,text) to anon, authenticated;
+notify pgrst, 'reload schema';

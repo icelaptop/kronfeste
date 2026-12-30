@@ -4,7 +4,7 @@
   let sess = null;
   try { sess = JSON.parse(localStorage.getItem(SK)); } catch (e) {}
   const MSG = { nick: 'Der Nickname braucht 3 bis 16 Zeichen: Buchstaben, Ziffern, _ oder -.', verboten: 'Dieser Nickname ist nicht erlaubt.', passwort: 'Das Passwort braucht 8 bis 72 Zeichen und darf nicht dein Nickname sein.',
-    vergeben: 'Dieser Nickname ist schon vergeben.', falsch: 'Nickname oder Passwort stimmt nicht.', gesperrt: 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', voll: 'Gerade melden sich sehr viele an. Bitte später nochmal.', netz: 'Keine Verbindung zum Server.' };
+    vergeben: 'Dieser Nickname ist schon vergeben.', falsch: 'Nickname oder Passwort stimmt nicht.', gesperrt: 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', voll: 'Gerade melden sich sehr viele an. Bitte später nochmal.', code: 'Nickname oder Wiederherstellungscode stimmt nicht.', netz: 'Keine Verbindung zum Server.' };
   async function rpc(fn, body) {
     if (!C.url || !C.key) throw new Error('config');
     const r = await fetch(C.url.replace(/\/$/, '') + '/rest/v1/rpc/kf_' + fn, { method: 'POST', headers: { apikey: C.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -31,27 +31,48 @@
       await Promise.race([g.kette, new Promise(r => setTimeout(r, 4000))]);
       const id = await g.lauf; if (!id) return 'Ohne Verbindung gestartet, zählt nicht für den Highscore.';
       for (let i = 0; i < 3; i++) {
-        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t, p_kills: g.kills }); return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '.'; }
+        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t, p_kills: g.kills }); return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '. Diese Woche Platz ' + d.woche + '.'; }
         catch (e) { await new Promise(r => setTimeout(r, 1500)); }
       }
       return 'Keine Verbindung, der Highscore wurde nicht übertragen.';
     },
-    async board() {
+    /* Neue Fassung erkennen: version.js vom Server mit der geladenen vergleichen */
+    neu: '', muss: false, zuletzt: 0,
+    zeige(offline) {
+      const t = 'Version ' + KF_VERSION + (KF.neu ? ', nicht mehr aktuell' : offline ? ', gerade nicht prüfbar' : ', aktuell');
+      for (const i of ['ver', 'ver2']) D(i).textContent = t; D('upd').hidden = !KF.neu; D('upd').textContent = 'Neue Version ' + KF.neu + ' laden';
+    },
+    async pruefen(sofort) {
+      if (!sofort && Date.now() - KF.zuletzt < 60000) return; KF.zuletzt = Date.now();
+      try {
+        const s = await (await fetch('version.js', { cache: 'no-store' })).text(), v = /KF_VERSION = '([\d.]+)'/.exec(s)[1], m = /KF_MIN = '([\d.]+)'/.exec(s)[1];
+        const alt = (a, b) => { a = a.split('.').map(Number); b = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
+        KF.neu = alt(KF_VERSION, v) ? v : ''; KF.muss = alt(KF_VERSION, m); KF.zeige();
+      } catch (e) { KF.zeige(true); }
+    },
+    async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
+    async board(art) {
+      art = art === 'woche' ? 'woche' : 'gesamt'; D('tw').className = art === 'woche' ? 'main' : ''; D('tg').className = art === 'woche' ? '' : 'main';
       D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
       D('konto').textContent = 'Angemeldet als ' + KF.nick;
       try {
-        const L = (await rpc('rangliste', T())).liste;
+        const L = (await rpc('rangliste', { ...T(), p_art: art })).liste; D('rows').textContent = '';
         for (const p of L) {
           const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
           for (const v of [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); }
           D('rows').append(tr);
         }
-        D('bi').textContent = L.length ? 'Gereiht nach dem Rekord in der Belagerung' : 'Noch niemand dabei. Hol dir den ersten Platz!';
+        D('bi').textContent = L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach dem Rekord in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
     }
   };
   addEventListener('DOMContentLoaded', () => {
-    D('score').onclick = KF.board;
+    D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche');
+    D('upd').onclick = KF.laden; KF.zeige(); KF.pruefen(true); setInterval(() => KF.pruefen(), 300000);
+    const zeigCode = (c, f) => { D('codebox').hidden = false; D('codetxt').textContent = c; D('codeok').onclick = () => { D('codebox').hidden = true; f(); }; };
+    D('codecp').onclick = async () => { try { await navigator.clipboard.writeText(D('codetxt').textContent); D('codecp').textContent = 'Kopiert'; } catch (e) { D('codecp').textContent = 'Bitte abschreiben'; } };
+    D('cneu').onclick = () => { D('cf').hidden = !D('cf').hidden; D('cpw').focus(); };
+    D('cf').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('code', { ...T(), p_pw: D('cpw').value }); D('cpw').value = ''; if (d.fehler) { D('cmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } D('cmsg').textContent = ''; D('cf').hidden = true; zeigCode(d.code, () => {}); } catch (x) { D('cmsg').textContent = MSG.netz; } };
     D('bback').onclick = () => { D('board').hidden = true; D('hub').hidden = false; };
     D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(e => { if (!e || e.fehler !== 'veraltet') throw e; }); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
     D('weg').onclick = () => { D('del').hidden = !D('del').hidden; D('dpw').focus(); };
@@ -62,12 +83,16 @@
     D('login').hidden = false;
     D('login').addEventListener('keydown', e => e.stopPropagation());
     let busy = false;
+    const rein = d => { const fertig = () => { localStorage.setItem(SK, JSON.stringify({ token: d.token, nick: d.nick })); location.reload(); }; if (d.code) { D('login').hidden = true; zeigCode(d.code, fertig); } else fertig(); };
+    D('vergessen').onclick = () => { D('lform').hidden = true; D('rform').hidden = false; D('rn').value = D('nick').value; };
+    D('rback').onclick = () => { D('lform').hidden = false; D('rform').hidden = true; };
+    D('rform').onsubmit = async e => { e.preventDefault(); if (busy) return; busy = true; D('rmsg').textContent = 'Einen Moment …'; try { const d = await rpc('zuruecksetzen', { p_nick: D('rn').value.trim(), p_code: D('rc').value, p_neu: D('rp').value }); if (d.fehler) D('rmsg').textContent = MSG[d.fehler]; else rein(d); } catch (x) { D('rmsg').textContent = MSG.netz; } busy = false; };
     const go = async fn => {
       if (busy) return; const n = D('nick').value.trim(), p = D('pw').value;
       if (!/^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$/.test(n)) return D('lmsg').textContent = MSG.nick;
       if (fn === 'registrieren' && p.length < 8) return D('lmsg').textContent = MSG.passwort;
       busy = true; D('lmsg').textContent = 'Einen Moment …';
-      try { const d = await rpc(fn, { p_nick: n, p_pw: p }); if (d.fehler) D('lmsg').textContent = MSG[d.fehler]; else { localStorage.setItem(SK, JSON.stringify(d)); location.reload(); } }
+      try { const d = await rpc(fn, { p_nick: n, p_pw: p }); if (d.fehler) D('lmsg').textContent = MSG[d.fehler]; else rein(d); }
       catch (e) { D('lmsg').textContent = e.message === 'config' ? 'Der Server ist gerade nicht erreichbar.' : MSG.netz; }
       busy = false;
     };

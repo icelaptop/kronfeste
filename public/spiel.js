@@ -491,7 +491,7 @@ function card(t,x,acts,pic){
 var shut=()=>{$('veil').hidden=true},M={main:1};
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
-  const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();
+  const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
   if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
   else if(!S.seen&&KF.nick&&CL.ready){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
 }
@@ -542,6 +542,7 @@ function place(l){
     STAR.map(([b,n])=>[(m&b?'★ ':'☆ ')+n,()=>{},{off:1}]).concat([[won?'Nochmal spielen':'Angreifen',()=>start('level',l),M],['Schließen',shut]]),art(t).b[0].toDataURL());
 }
 function start(m,L){
+  if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
   audio();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:Math.max(1,Math.min(S.L,10)));mode='play';endT=acc=0;shut();$('hub').hidden=true;$('map').hidden=true;$('battle').hidden=false;$('skill').hidden=false;if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[S.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
@@ -604,7 +605,7 @@ addEventListener('blur',()=>{keys={}});
 cv.addEventListener('pointerdown',e=>{if(!G)return;drag={x:e.clientX,t:G.tx,id:e.pointerId};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
 cv.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId&&mode==='play'){const v=drag.t+(e.clientX-drag.x)/hw*1.3;G.tx=clamp(v,-.8,.8);if(v!==G.tx){drag.x=e.clientX;drag.t=G.tx}}});
 for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&drag.id===e.pointerId)drag=null});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)KF.pruefen();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k]');if(g)build(g.dataset.k)});
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){$('wave').style.display=S.snd?'':'none';$('snd').setAttribute('aria-label',S.snd?'Ton aus':'Ton an')}
