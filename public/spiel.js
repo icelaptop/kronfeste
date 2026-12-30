@@ -1,118 +1,16 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-<meta charset="utf-8">
-<title>Kronfeste</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="description" content="Kronfeste: kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe.">
-<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
-<style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
-<script src="config.js"></script><script src="online.js"></script>
-<style>
-:root{--ink:#3a1626;--wine:#7c1f3c;--gold:#ffc23d;--paper:#fff4e0;--sand:#f3d9b1}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%}
-body{margin:0;overflow:hidden;color-scheme:light;background:#f6b877;color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
-h1,h2,button,b{font-family:"Lilita One",Nunito,sans-serif;font-weight:400}
-button{border:0;border-radius:14px;min-height:48px;padding:8px 14px;font-size:19px;cursor:pointer;background:var(--sand);color:var(--ink)}
-button.main{background:var(--gold);box-shadow:0 4px 0 #b9791a}
-button:active{transform:translateY(2px)}button:disabled{opacity:.55;cursor:default}
-button small{display:block;font:600 14px/1.3 Nunito,sans-serif}
-:focus-visible{outline:3px solid #fff;outline-offset:2px}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-
-<style>
-#hub{position:fixed;inset:0;overflow:hidden;background:linear-gradient(#f28f6b,#ffd79a 45%,#8a9a45 45.1%,#5d7434)}
-#scene{position:absolute;inset:64px 0 172px;width:100%;height:calc(100% - 236px);overflow:visible}
-#scene g[role=button]{cursor:pointer;outline-offset:4px}
-#top{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px max(14px,calc(50vw - 300px))}
-#top h1{font-size:32px;line-height:1.05;margin:0}
-#top p{margin:0;font-size:15px}#top #saved{font-size:13px}
-#purse{background:var(--ink);color:var(--gold);border-radius:14px;padding:8px 14px;font-size:20px;display:flex;gap:8px;align-items:center;flex:none}
-.coin{width:18px;height:18px;border-radius:50%;background:var(--gold);box-shadow:inset 0 0 0 3px #d18d1c;flex:none;display:inline-block;vertical-align:-3px}
-#go{position:absolute;inset:auto 0 0;display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:14px max(14px,calc(50vw - 260px)) 26px}
-#go button{min-height:66px;font-size:22px}#go button{grid-column:span 3}#go .low{grid-column:span 2;padding-inline:4px;min-height:46px;font-size:17px;background:var(--ink);color:var(--paper);position:relative}#go .low em{position:absolute;right:-6px;top:-8px;min-width:26px;height:26px;border-radius:13px;background:var(--gold);color:var(--ink);font-style:normal;font-size:16px;line-height:26px}#go #siege{font-size:18px;padding-inline:6px}
-</style>
-<div id="hub">
-  <svg id="scene" viewBox="0 -50 400 562" aria-label="Deine Burg"></svg>
-  <div id="top"><div><h1>Kronfeste</h1><p id="rank"></p><p id="saved"></p></div><div id="purse"><i class="coin"></i><b id="gold"></b></div></div>
-  <div id="go"><button class="low" id="tomap">Landkarte</button><button class="low" id="score">Highscore</button><button class="low" id="tasks">Aufgaben<em id="tn" hidden></em></button><button class="main" id="fight"></button><button id="siege"></button></div>
-</div>
-
-<style>
-#map{position:fixed;inset:0;background:#b9a257;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-#map header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}
-#map h2{font-size:26px;line-height:1.05;margin:0}#map header p{margin:0;font-size:14px}#map header button{background:var(--gold);flex:none}#map header div{flex:1}
-#land{display:block;width:100%;max-width:620px;margin:0 auto;overflow:visible}
-#land g[role=button]{cursor:pointer}
-</style>
-<div id="map" hidden><header><div><h2>Landkarte</h2><p id="mi"></p></div><button id="home">Zur Burg</button></header><svg id="land" aria-label="Eroberte Gebiete"></svg></div>
-
-<style>
-#battle{position:fixed;inset:0}
-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
-#hud{position:absolute;inset:0 0 auto;display:flex;gap:10px;align-items:center;padding:10px max(12px,calc(50vw - 300px));pointer-events:none}
-#hud button{pointer-events:auto;width:44px;min-height:44px;padding:0;display:grid;place-items:center;background:var(--ink);color:var(--paper);flex:none}
-#hud svg{width:22px;height:22px;fill:currentColor}
-#prog{flex:1;background:var(--ink);color:var(--paper);border-radius:12px;padding:5px 12px 9px;font-size:15px}
-#prog p{margin:0;display:flex;justify-content:space-between}
-#bar{height:7px;border-radius:4px;background:#ffffff33;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--gold)}
-#skill{position:absolute;right:max(14px,calc(50vw - 290px));bottom:18px;width:78px;height:78px;border-radius:50%;padding:0;background:var(--wine);color:#fff;font-size:15px;line-height:1.1;box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold);overflow:hidden}
-#skill i{position:absolute;inset:0;background:#1a0a12cc;transform-origin:bottom;transform:scaleY(0)}#skill span{position:relative;white-space:pre}
-</style>
-<div id="battle" hidden>
-  <canvas id="cv" aria-label="Schlachtfeld"></canvas>
-  <div id="hud">
-    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
-    <div id="prog"><p><span id="lv"></span><span id="st"></span></p><div id="bar"><i id="fill"></i></div></div>
-    <button id="snd" aria-label="Ton"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path id="wave" d="M15.5 8a5 5 0 0 1 0 8zM16 4.5v2a6 6 0 0 1 0 11v2a8 8 0 0 0 0-15z"/></svg></button>
-  </div>
-  <button id="skill"><i id="cool"></i><span id="skn"></span></button>
-</div>
-
-<style>
-#veil{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a162655}
-#card{width:min(430px,100%);max-height:100%;overflow:auto;background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;text-align:center}
-#card h2{font-size:34px;line-height:1.05;margin:0 0 6px}#card p{margin:0 0 14px}#acts button.star{min-height:0;padding:2px 8px;background:none;opacity:1;font:600 16px/1.4 Nunito,sans-serif;text-align:left;margin-bottom:-6px}
-#acts{display:grid;gap:10px}
-#pic{display:block;height:104px;margin:0 auto 6px}#acts .img{display:grid;grid-template-columns:58px 1fr;align-items:center;gap:10px;text-align:left}#acts .img img{width:58px;height:58px;grid-row:1/3}#acts .img small{grid-column:2}#acts .img span{align-self:end}#acts .on{box-shadow:inset 0 0 0 4px var(--wine)}
-</style>
-<style>
-#board{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}
-#board header{position:sticky;top:0;display:flex;gap:12px;align-items:center;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}
-#board header div{flex:1}#board h2{font-size:26px;line-height:1.05;margin:0}#board header p{margin:0;font-size:14px}#board header button{background:var(--gold);flex:none}
-#board main{max-width:600px;margin:auto;padding:14px}
-#board table{width:100%;border-collapse:collapse}#board th{text-align:left;font-size:14px;padding:4px 8px}#board td{padding:11px 8px;background:var(--paper);border-bottom:3px solid #f6d3a0;overflow-wrap:anywhere}
-#board td:first-child{font-family:"Lilita One";border-radius:10px 0 0 10px;width:52px}#board td:last-child{border-radius:0 10px 10px 0}#board :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap}
-#board tr:nth-child(-n+3) td:first-child{background:var(--gold)}#board .ich td{background:var(--wine)!important;color:#fff}
-#acc{margin-top:22px;display:grid;gap:10px}#acc p{margin:0}#acc>div{display:flex;gap:10px;flex-wrap:wrap}#acc a,#login a{color:var(--wine)}#del{display:grid;gap:8px}
-#login{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a162640;overflow:auto}
-#lform{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}
-#lform h2{font-size:32px;line-height:1.05;margin:0;text-align:center}#lform p{margin:0}#lmsg:not(:empty),#dmsg:not(:empty){color:#a3262f}
-label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;min-height:48px;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:#fff;color:var(--ink);width:100%;user-select:text;-webkit-user-select:text}
-</style>
-<div id="board" hidden><header><div><h2>Highscore</h2><p id="bi"></p></div><button id="bback">Zur Burg</button></header><main>
-  <table><thead><tr><th>Platz</th><th>Spieler</th><th>Belagerung</th><th>Gebiete</th></tr></thead><tbody id="rows"></tbody></table>
-  <section id="acc"><p id="konto"></p><div><button id="raus">Abmelden</button><button id="weg">Konto löschen</button></div>
-  <form id="del" hidden><label>Passwort zur Bestätigung<input id="dpw" type="password" autocomplete="current-password"></label><p id="dmsg"></p><button>Konto und Spielstand endgültig löschen</button></form>
-  <p><a href="recht.html">Impressum und Datenschutz</a></p></section></main></div>
-<div id="login" hidden><form id="lform"><h2>Willkommen in der Kronfeste</h2><p>Wähl einen Nicknamen für den Highscore. Jeder Name wird nur einmal vergeben.</p>
-  <label>Nickname<input id="nick" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
-  <label>Passwort (mindestens 8 Zeichen)<input id="pw" type="password" maxlength="72" autocomplete="current-password"></label>
-  <p>Notier dir das Passwort. Ohne E-Mail-Adresse kann es dir niemand zuschicken.</p><p id="lmsg" role="status"></p>
-  <button type="button" class="main" id="reg">Neu registrieren</button><button>Anmelden</button><p><a href="recht.html">Impressum und Datenschutz</a></p></form></div>
-
-<div id="veil" hidden><div id="card" role="dialog" aria-live="polite"><img id="pic" alt="" hidden><h2 id="ti"></h2><p id="tx"></p><div id="acts"></div></div></div>
-
-<script>
 /* ---------- Spielstand ---------- */
 var $=i=>document.getElementById(i),KEY='kronfeste1_'+KF.nick.toLowerCase(),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
 var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,know:{},hx:[0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
-try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');S={...S,...o,b:{...S.b,...(o.b||{})}}}catch(e){}
+function sauber(o){
+  o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,2);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
+  r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
+  r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
+  const d=o.day||{};r.day={d:String(d.d||'').slice(0,10).replace(/[^0-9-]/g,''),p:{},c:[]};for(const k of ['kills','crates','boss','wins','troops','skill','stars','gold']){if(d.p&&d.p[k])r.day.p[k]=g(d.p[k],0,0,1e9);if(Array.isArray(d.c)&&d.c.includes(k))r.day.c.push(k)}
+  return r;
+}
+try{const o=localStorage.getItem(KEY);if(o)S=sauber(JSON.parse(o))}catch(e){}
 /* Gespeichert wird doppelt: sofort im Browser und dauerhaft im privaten Speicher des Kontos */
 var CL={doc:null,ready:false,busy:false,dirty:false,st:'load'};
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}CL.dirty=true;push()}
@@ -130,7 +28,7 @@ async function pull(){
     try{
       const n=await CL.doc.get();
       if(!(n.metadata&&n.metadata.fromCache)){
-        const d=n.exists?JSON.parse(JSON.stringify(n.data())):null;CL.ready=true;
+        const d=n.exists?sauber(n.data()):null;CL.ready=true;
         if(d&&further(d,S)){S={...S,...d,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};if(mode==='hub'&&!$('hub').hidden)hub();else save()}
         else{if(d)S.best=Math.max(S.best,d.best||0);save();if(!S.seen&&mode==='hub'&&!$('hub').hidden)hub()}
         return;
@@ -713,6 +611,3 @@ function icons(){$('wave').style.display=S.snd?'':'none';$('snd').setAttribute('
 $('pause').onclick=pause;$('snd').onclick=()=>{S.snd=!S.snd;save();icons()};$('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
 $('fight').onclick=()=>start('level');$('tomap').onclick=map;$('home').onclick=hub;$('tasks').onclick=tasks;$('land').addEventListener('click',e=>{const g=e.target.closest('[data-l]');if(g)place(+g.dataset.l)});$('siege').onclick=()=>start('endlos');
 addEventListener('resize',()=>{if(G)size()});size();icons();hub();status('load');cloud();requestAnimationFrame(frame);
-</script>
-</body>
-</html>

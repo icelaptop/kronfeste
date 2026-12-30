@@ -79,7 +79,6 @@ begin
   return (select json_build_object('stand',stand) from kf.spieler where id=i);
 end $$;
 
--- Die Gebiete zählen höchstens so schnell, wie man sie wirklich erobern kann (50 Sekunden je Gebiet).
 create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
 language plpgsql security definer set search_path='' as $$
 declare i bigint := kf.wer(p_token); l int;
@@ -102,14 +101,13 @@ begin
   return json_build_object('lauf',u);
 end $$;
 
--- Ein Rekord darf nie länger sein als die Zeit, die seit dem Start wirklich vergangen ist.
 create or replace function public.kf_ende(p_token text, p_lauf uuid, p_sek int) returns json
 language plpgsql security definer set search_path='' as $$
 declare i bigint := kf.wer(p_token); b timestamptz; neu boolean; r int;
 begin
   if i is null then return json_build_object('fehler','sitzung'); end if;
   delete from kf.lauf where id=p_lauf and spieler=i returning start into b;
-  if b is null or p_sek is null or p_sek < 1 or p_sek > 3600 or p_sek > extract(epoch from now()-b)+3
+  if b is null or p_sek is null or p_sek < 1 or p_sek > 400 or p_sek > extract(epoch from now()-b)+3
     then return json_build_object('fehler','lauf'); end if;
   update kf.spieler set rekord=p_sek, rekord_am=now() where id=i and rekord < p_sek; neu := found;
   select 1+count(*) into r from kf.spieler a, kf.spieler m where m.id=i and a.id<>i
@@ -143,4 +141,95 @@ do $$ declare f text; begin
     execute 'revoke all on function '||f||' from public'; execute 'grant execute on function '||f||' to anon, authenticated';
   end loop;
 end $$;
+notify pgrst, 'reload schema';
+
+-- Schutz vor Massenanmeldungen, Passwortraten und Datenmüll
+create table if not exists kf.geheim(id int primary key default 1 check(id=1), wert bytea not null);
+insert into kf.geheim(wert) values(extensions.gen_random_bytes(32)) on conflict do nothing;
+create table if not exists kf.versuch(art text not null, wer bytea not null, zeit timestamptz not null default now());
+create index if not exists versuch_suche on kf.versuch(art, wer, zeit);
+create index if not exists versuch_zeit on kf.versuch(zeit);
+alter table kf.geheim enable row level security;
+alter table kf.versuch enable row level security;
+
+create or replace function kf.absender() returns bytea language plpgsql stable set search_path='' as $$
+declare h json; a text;
+begin
+  h := nullif(current_setting('request.headers', true),'')::json;
+  a := coalesce(h->>'cf-connecting-ip', trim(split_part(h->>'x-forwarded-for',',',1)));
+  if a is null or a='' then return null; end if;
+  return extensions.hmac(convert_to(a,'UTF8'), (select wert from kf.geheim), 'sha256');
+end $$;
+create or replace function kf.zu_oft(p_art text, p_max int) returns boolean language sql stable set search_path='' as $$
+  select count(*) >= p_max from kf.versuch where art=p_art and wer=kf.absender() and zeit > now()-interval '1 hour' $$;
+create or replace function kf.merken(p_art text) returns void language plpgsql set search_path='' as $$
+declare a bytea := kf.absender();
+begin
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  if a is not null then insert into kf.versuch(art,wer) values(p_art,a); end if;
+end $$;
+
+create or replace function kf.neue_sitzung(p bigint) returns text language plpgsql set search_path='' as $$
+declare t text := encode(extensions.gen_random_bytes(32),'hex');
+begin
+  delete from kf.sitzung where bis < now();
+  delete from kf.sitzung where spieler=p and hash not in (select hash from kf.sitzung where spieler=p order by bis desc limit 9);
+  insert into kf.sitzung values(extensions.digest(t,'sha256'), p, now()+interval '90 days');
+  return t;
+end $$;
+
+create or replace function public.kf_registrieren(p_nick text, p_pw text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint;
+begin
+  if p_nick is null or length(p_nick) > 16 or p_nick !~ '^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$' then return json_build_object('fehler','nick'); end if;
+  if lower(p_nick) ~ '(admin|moderator|kronfeste|hitler|nazi|fuck|hure|fotze|nigg|wichs)' then return json_build_object('fehler','verboten'); end if;
+  if p_pw is null or length(p_pw) < 8 or octet_length(p_pw) > 72 or lower(p_pw)=lower(p_nick) then return json_build_object('fehler','passwort'); end if;
+  if kf.zu_oft('neu',10) or (select count(*) from kf.spieler where erstellt > now()-interval '1 hour') >= 300
+     or (select count(*) from kf.spieler) >= 20000 then return json_build_object('fehler','voll'); end if;
+  if exists(select 1 from kf.spieler where lower(nick)=lower(p_nick)) then return json_build_object('fehler','vergeben'); end if;
+  insert into kf.spieler(nick,pw) values(p_nick, extensions.crypt(p_pw, extensions.gen_salt('bf',10)))
+    on conflict do nothing returning id into i;
+  if i is null then return json_build_object('fehler','vergeben'); end if;
+  perform kf.merken('neu');
+  return json_build_object('token',kf.neue_sitzung(i),'nick',p_nick);
+end $$;
+
+create or replace function public.kf_anmelden(p_nick text, p_pw text) returns json
+language plpgsql security definer set search_path='' as $$
+declare s kf.spieler;
+begin
+  if length(p_nick) > 16 or octet_length(p_pw) > 72 then return json_build_object('fehler','falsch'); end if;
+  if kf.zu_oft('falsch',30) then return json_build_object('fehler','gesperrt'); end if;
+  select * into s from kf.spieler where lower(nick)=lower(p_nick) for update;
+  if s.id is null then perform kf.merken('falsch'); return json_build_object('fehler','falsch'); end if;
+  if s.gesperrt_bis > now() then return json_build_object('fehler','gesperrt'); end if;
+  if s.pw <> extensions.crypt(coalesce(p_pw,''), s.pw) then
+    perform kf.merken('falsch');
+    update kf.spieler set fehlversuche = case when s.fehlversuche >= 9 then 0 else s.fehlversuche+1 end,
+      gesperrt_bis = case when s.fehlversuche >= 9 then now()+interval '15 minutes' end where id=s.id;
+    return json_build_object('fehler','falsch');
+  end if;
+  update kf.spieler set fehlversuche=0, gesperrt_bis=null, zuletzt=now() where id=s.id;
+  return json_build_object('token',kf.neue_sitzung(s.id),'nick',s.nick);
+end $$;
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 12000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  l := (p_stand->>'L')::int - 1;
+  update kf.spieler set stand=p_stand, zuletzt=now(),
+    gebiete=greatest(gebiete, least(l, floor(extract(epoch from now()-erstellt)/50)::int)) where id=i;
+  return json_build_object('ok',true);
+end $$;
+
+-- Neue Funktionen sind ab jetzt nicht mehr automatisch öffentlich aufrufbar
+alter default privileges revoke execute on functions from public;
+alter default privileges in schema public revoke execute on functions from anon, authenticated;
+revoke execute on all functions in schema kf from public, anon, authenticated;
 notify pgrst, 'reload schema';

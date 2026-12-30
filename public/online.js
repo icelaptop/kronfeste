@@ -3,7 +3,7 @@
   const C = window.KF_CONFIG || {}, SK = 'kronfeste_sitzung', D = i => document.getElementById(i);
   let sess = null;
   try { sess = JSON.parse(localStorage.getItem(SK)); } catch (e) {}
-  const MSG = { nick: 'Der Nickname braucht 3 bis 16 Zeichen: Buchstaben, Ziffern, _ oder -.', verboten: 'Dieser Nickname ist nicht erlaubt.', passwort: 'Das Passwort braucht 8 bis 72 Zeichen.',
+  const MSG = { nick: 'Der Nickname braucht 3 bis 16 Zeichen: Buchstaben, Ziffern, _ oder -.', verboten: 'Dieser Nickname ist nicht erlaubt.', passwort: 'Das Passwort braucht 8 bis 72 Zeichen und darf nicht dein Nickname sein.',
     vergeben: 'Dieser Nickname ist schon vergeben.', falsch: 'Nickname oder Passwort stimmt nicht.', gesperrt: 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', voll: 'Gerade melden sich sehr viele an. Bitte später nochmal.', netz: 'Keine Verbindung zum Server.' };
   async function rpc(fn, body) {
     if (!C.url || !C.key) throw new Error('config');
@@ -60,7 +60,7 @@
       if (fn === 'registrieren' && p.length < 8) return D('lmsg').textContent = MSG.passwort;
       busy = true; D('lmsg').textContent = 'Einen Moment …';
       try { const d = await rpc(fn, { p_nick: n, p_pw: p }); if (d.fehler) D('lmsg').textContent = MSG[d.fehler]; else { localStorage.setItem(SK, JSON.stringify(d)); location.reload(); } }
-      catch (e) { D('lmsg').textContent = e.message === 'config' ? 'Der Server ist noch nicht eingerichtet (config.js).' : MSG.netz; }
+      catch (e) { D('lmsg').textContent = e.message === 'config' ? 'Der Server ist gerade nicht erreichbar.' : MSG.netz; }
       busy = false;
     };
     D('lform').onsubmit = e => { e.preventDefault(); go('anmelden'); };
