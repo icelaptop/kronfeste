@@ -67,7 +67,7 @@
     },
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
     profil() {
-      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del']) D(i).hidden = true;
+      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del', 'del1']) D(i).hidden = true;
       const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
       D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
@@ -108,8 +108,12 @@
     D('cf').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('code', { ...T(), p_pw: D('cpw').value }); D('cpw').value = ''; if (d.fehler) { D('cmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } D('cmsg').textContent = ''; D('cf').hidden = true; zeigCode(d.code, () => {}); } catch (x) { D('cmsg').textContent = MSG.netz; } };
     D('bback').onclick = () => { D('board').hidden = true; D('hub').hidden = false; };
     D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(e => { if (!e || e.fehler !== 'veraltet') throw e; }); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
-    D('weg').onclick = () => { D('del').hidden = !D('del').hidden; D('dpw').focus(); };
-    D('del').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
+    /* Löschen in zwei Schritten: erst nachfragen, dann Wort und Passwort verlangen */
+    const wort = () => ['LÖSCHEN', 'LOESCHEN', 'DELETE'].includes(D('dwort').value.trim().normalize('NFC').toUpperCase()), leer = () => { D('del').hidden = D('del1').hidden = true; D('dwort').value = D('dpw').value = D('dmsg').textContent = ''; D('dok').disabled = true; };
+    D('weg').onclick = () => { const zu = D('del').hidden && D('del1').hidden; leer(); if (zu) { D('del1').hidden = false; D('dnein').scrollIntoView({ block: 'nearest' }); } };
+    D('dnein').onclick = D('dnein2').onclick = leer; D('dja').onclick = () => { leer(); D('del').hidden = false; D('dwort').focus(); };
+    D('dwort').oninput = () => { D('dok').disabled = !wort(); };
+    D('del').onsubmit = async e => { e.preventDefault(); if (!wort()) return; if (!D('dpw').value) { D('dmsg').textContent = 'Bitte gib auch dein Passwort ein.'; return; } try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
     D('pwneu').onclick = () => { D('pwf').hidden = !D('pwf').hidden; D('pa').focus(); };
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;

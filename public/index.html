@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.10.0'; window.KF_MIN = '1.3.0';
+window.KF_VERSION = '1.11.0'; window.KF_MIN = '1.3.0';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -85,7 +85,7 @@ window.KF_CONFIG = {
     },
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
     profil() {
-      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del']) D(i).hidden = true;
+      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del', 'del1']) D(i).hidden = true;
       const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
       D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
@@ -126,8 +126,12 @@ window.KF_CONFIG = {
     D('cf').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('code', { ...T(), p_pw: D('cpw').value }); D('cpw').value = ''; if (d.fehler) { D('cmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } D('cmsg').textContent = ''; D('cf').hidden = true; zeigCode(d.code, () => {}); } catch (x) { D('cmsg').textContent = MSG.netz; } };
     D('bback').onclick = () => { D('board').hidden = true; D('hub').hidden = false; };
     D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(e => { if (!e || e.fehler !== 'veraltet') throw e; }); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
-    D('weg').onclick = () => { D('del').hidden = !D('del').hidden; D('dpw').focus(); };
-    D('del').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
+    /* Löschen in zwei Schritten: erst nachfragen, dann Wort und Passwort verlangen */
+    const wort = () => ['LÖSCHEN', 'LOESCHEN', 'DELETE'].includes(D('dwort').value.trim().normalize('NFC').toUpperCase()), leer = () => { D('del').hidden = D('del1').hidden = true; D('dwort').value = D('dpw').value = D('dmsg').textContent = ''; D('dok').disabled = true; };
+    D('weg').onclick = () => { const zu = D('del').hidden && D('del1').hidden; leer(); if (zu) { D('del1').hidden = false; D('dnein').scrollIntoView({ block: 'nearest' }); } };
+    D('dnein').onclick = D('dnein2').onclick = leer; D('dja').onclick = () => { leer(); D('del').hidden = false; D('dwort').focus(); };
+    D('dwort').oninput = () => { D('dok').disabled = !wort(); };
+    D('del').onsubmit = async e => { e.preventDefault(); if (!wort()) return; if (!D('dpw').value) { D('dmsg').textContent = 'Bitte gib auch dein Passwort ein.'; return; } try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
     D('pwneu').onclick = () => { D('pwf').hidden = !D('pwf').hidden; D('pa').focus(); };
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;
@@ -278,14 +282,14 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 
 <style>
 #profil,#teil{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a1626b0;overflow:auto}#profil>div,#teil>div{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}
-#profil h2,#teil h2{font-size:30px;line-height:1.05;margin:0;text-align:center;overflow-wrap:anywhere}#pgross{width:132px;height:132px;margin:0 auto}#prof img{width:40px;height:40px;display:block}#profil p{margin:0;text-align:center}#prang{font:24px/1 "Lilita One",Nunito,sans-serif;color:var(--wine)}#pweiter{font-size:14px}#pbar{height:12px;border-radius:6px;background:var(--sand);overflow:hidden}#pbar i{display:block;height:100%;background:var(--gold)}#profil #konto{text-align:center}#acc #kbtn{display:grid;gap:10px}#acc #weg{background:none;box-shadow:inset 0 0 0 2px var(--sand);color:#a3262f}
+#profil h2,#teil h2{font-size:30px;line-height:1.05;margin:0;text-align:center;overflow-wrap:anywhere}#pgross{width:132px;height:132px;margin:0 auto}#prof img{width:40px;height:40px;display:block}#profil p{margin:0;text-align:center}#prang{font:24px/1 "Lilita One",Nunito,sans-serif;color:var(--wine)}#pweiter{font-size:14px}#pbar{height:12px;border-radius:6px;background:var(--sand);overflow:hidden}#pbar i{display:block;height:100%;background:var(--gold)}#profil #konto{text-align:center}#acc #kbtn{display:grid;gap:10px}#del1,#del{display:grid;gap:10px}#del1[hidden],#del[hidden]{display:none}#acc #dok:not(:disabled){background:#a3262f;color:#fff}#acc #weg{background:none;box-shadow:inset 0 0 0 2px var(--sand);color:#a3262f}
 #tbild{display:block;width:min(100%,300px,44vh);aspect-ratio:1;margin:0 auto;border-radius:14px;background:var(--sand)}#teil p{margin:0;text-align:center;font-size:15px}
 </style>
 <div id="profil" hidden><div><img id="pgross" alt=""><h2 id="pnick"></h2><p id="prang"></p><div id="pbar"><i></i></div><p id="pweiter"></p>
   <section id="acc"><p id="konto" role="status"></p><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="raus">Abmelden</button><button id="pwneu">Passwort ändern</button><button id="cneu">Wiederherstellungscode</button><button id="weg">Konto löschen</button></div>
   <form id="cf" hidden><p>Du bekommst einen neuen Code. Ein früherer gilt dann nicht mehr.</p><label>Passwort zur Bestätigung<input id="cpw" type="password" maxlength="72" autocomplete="current-password"></label><p id="cmsg" role="status"></p><button>Neuen Code anzeigen</button></form>
   <form id="pwf" hidden><label>Bisheriges Passwort<input id="pa" type="password" maxlength="72" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="pn" type="password" maxlength="72" autocomplete="new-password"></label><p id="pmsg" role="status"></p><button>Passwort speichern</button></form>
-  <form id="del" hidden><label>Passwort zur Bestätigung<input id="dpw" type="password" autocomplete="current-password"></label><p id="dmsg"></p><button>Konto und Spielstand endgültig löschen</button></form></section><button id="przu">Schließen</button></div></div>
+  <div id="del1" hidden><p><b>Möchtest du dein Konto wirklich löschen?</b> Spielstand, Rekorde und Nickname sind dann weg und lassen sich nicht zurückholen.</p><button type="button" id="dnein">Abbrechen</button><button type="button" id="dja">Ja, weiter</button></div><form id="del" hidden autocomplete="off"><p>Wenn du dein Konto wirklich löschen willst, gib jetzt <b>LÖSCHEN</b> und dein Passwort ein.</p><label>LÖSCHEN eintippen<input id="dwort" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><label>Passwort<input id="dpw" type="password" autocomplete="current-password"></label><p id="dmsg" role="status"></p><button type="button" id="dnein2">Abbrechen</button><button id="dok" disabled>Konto endgültig löschen</button></form></section><button id="przu">Schließen</button></div></div>
 <div id="teil" hidden><div><h2>Ergebnis teilen</h2><img id="tbild" alt="Dein Ergebnis als Bild"><p id="tmsg" role="status"></p><button class="main" id="tpic"></button><button id="ttext"></button><button id="tzu">Schließen</button></div></div>
 <style>
 #meld{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a1626b0;overflow:auto}#mform{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}#mform h2{font-size:30px;line-height:1.05;margin:0;text-align:center}#mform p{margin:0;font-size:15px}#mtext{font:600 17px/1.4 Nunito,sans-serif;min-height:120px;border:2px solid var(--ink);border-radius:12px;padding:10px 12px;background:#fff;color:var(--ink);width:100%;resize:vertical;user-select:text;-webkit-user-select:text}#mmsg:empty{display:none}
@@ -295,16 +299,18 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 <style>
 #turm{position:fixed;inset:0;display:flex;flex-direction:column;background:linear-gradient(#5a5c9c,#d9a5a0 70%,#7d9040 70.1%)}
 #turm header,#verlauf header{display:flex;align-items:center;gap:12px;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}#turm header div,#verlauf header div{flex:1}#turm h2,#verlauf h2{font-size:26px;line-height:1.05;margin:0}#turm header p{margin:0;font-size:14px;min-height:20px}#turm header button,#verlauf header button{background:var(--gold);flex:none}
-#raeume{flex:1;min-height:0;width:min(420px,calc(100% - 36px));margin:14px auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:8px;background:#6b5b85;border-radius:16px 16px 0 0;box-shadow:inset 0 0 0 4px #4b3d63}
+#raeume{flex:1;min-height:0;width:min(420px,calc(100% - 36px));margin:14px auto 0;display:grid;position:relative;grid-template-columns:repeat(3,1fr);gap:9px;padding:9px;background:#6b5b85;border-radius:16px 16px 0 0;box-shadow:inset 0 0 0 4px #4b3d63}
 .raum{position:relative;min-height:0;padding:2px 2px 0;background:#f0e3d0;border-radius:8px;overflow:hidden;display:grid;place-items:center}.raum img{position:absolute;inset:4px 4px 20px;width:calc(100% - 8px);height:calc(100% - 24px);object-fit:contain}.raum.ding img{inset:7px 7px 24px;width:calc(100% - 14px);height:calc(100% - 31px)}
 .raum b{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:9px;padding:0 8px;font-size:17px;line-height:21px}.raum.gut:not(.zu){box-shadow:inset 0 0 0 3px var(--gold)}.raum.stark b{background:#b3262f}.raum.zu{background:#a999b5}.raum.zu img{opacity:.6}.raum.leer{background:#54466c;cursor:default}.raum.leer img{inset:3px;width:calc(100% - 6px);height:calc(100% - 6px)}
 .raum.boss{grid-column:span 3;background:#d9b8c4}.raum.boss.zu{background:#8f7a94}.raum.boss b{font-size:21px;line-height:26px;padding:0 12px}.raum.boss img{inset:2px 4px 14px;height:calc(100% - 16px)}.raum.hier{animation:rein .25s}@keyframes rein{from{transform:scale(.7)}}.raum.nein{animation:nein .3s}@keyframes nein{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 @media(max-height:640px){.raum:not(.boss):not(.leer) img{inset:3px auto 3px 4px;width:44%;height:calc(100% - 6px)}.raum:not(.boss) b{left:auto;right:4px;bottom:calc(50% - 10px);transform:none;font-size:15px;padding:0 6px}}
+.tuer{position:relative;z-index:1;pointer-events:none;background:#8a5426;box-shadow:0 0 0 2px #3a1626}.tuer.auf{background:#ffe08a}.tuer.rechts{justify-self:end;align-self:center;width:9px;height:30px;margin-right:-9px;border-radius:2px}.tuer.oben,.tuer.unten{justify-self:center;width:30px;height:9px;border-radius:2px}.tuer.oben{align-self:start;margin-top:-9px}.tuer.unten{align-self:end;margin-bottom:-9px}.laeufer{position:absolute;left:0;top:0;z-index:3;width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 3px var(--gold);pointer-events:none}
 #tfuss{display:flex;gap:10px;align-items:center;padding:12px max(14px,calc(50vw - 200px)) 22px;background:#6e8238}#theld{width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 3px var(--gold);flex:none}#tkraft{font-size:28px;line-height:1;color:#fff;background:var(--ink);border-radius:12px;padding:9px 12px;margin-right:auto}#tfuss button{padding:8px 11px;font-size:17px}
 #verlauf{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}#verlauf header{position:sticky;top:0}#vliste{max-width:600px;margin:auto;padding:14px;display:grid;gap:12px}#vliste section{background:var(--paper);border-radius:14px;padding:14px 16px}#vliste small{font-size:14px;color:var(--wine)}#vliste h3{font:22px/1.1 "Lilita One",Nunito,sans-serif;margin:2px 0 6px}#vliste ul{margin:0;padding-left:20px}#vliste li{margin-bottom:4px}
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.11.0','Heldenturm leichter zu verstehen',['Im Heldenturm zeigen Türen, wohin du gehen kannst, und dein Held läuft sichtbar zum nächsten Raum.','Konto löschen fragt jetzt zweimal nach, damit nichts aus Versehen verloren geht.']],
   ['1.10.0','Besserer Einstieg',['Nach einer Niederlage siehst du, welches Gebäude dir gerade am meisten hilft.','Neue Spieler werden nach dem ersten Sieg durch den Burgausbau geführt und bekommen kurze Hinweise, sobald etwas Neues wichtig wird.','Die Einführung lässt sich in den Einstellungen wiederholen.']],
   ['1.9.0','Heldenturm und Tagesaufgaben',['Neues Minispiel Heldenturm: Räume in kluger Reihenfolge erobern, bis dein Held stärker ist als der Boss. Es gibt endlos viele Türme.','Turm des Tages und Tagesschlacht: Alle spielen unter denselben Bedingungen, mit eigenen Ranglisten.','Dieser Versionsverlauf. Du findest ihn jederzeit in den Einstellungen.']],
   ['1.8.0','Neue Gebiete 21 bis 40',['20 Gebiete mit Kristallhöhle und Meeresküste, dazu Kristalldrache und Riesenkrake.','Ab Gebiet 21 wird es schwieriger, und es gelten zwei Sonderregeln zugleich.','Neuer Held Orik ab Burg Stufe 8.','Drei neue Ränge: Drachenreiter, Sturmkaiser und Unsterblicher.']],
@@ -378,25 +384,51 @@ function turmZeichnen(){
   const {p,k}=turmStand(),da=new Set(T.weg),n=T.r.length,hier=T.weg[T.weg.length-1],box=$('raeume');
   $('tuti').textContent=T.tag?'Turm des Tages':'Heldenturm '+S.tu;$('tuin').textContent=T.weg.length+(T.weg.length===1?' Zug':' Züge')+(k?', '+k+' Schlüssel':'');$('tkraft').textContent=num(p);$('tzur').disabled=$('tneu').disabled=!T.weg.length||T.fertig;
   box.textContent='';box.style.gridTemplateRows=`1.25fr repeat(${T.h},1fr)`;
-  const knopf=(bild,text,cls,name,f)=>{const b=document.createElement('button');b.className='raum '+cls;b.setAttribute('aria-label',name);if(bild){const m=new Image();m.src=bild;m.alt='';b.append(m)}if(text){const t=document.createElement('b');t.textContent=text;b.append(t)}b.onclick=f;box.append(b);return b};
-  const oben=T.weg.some(c=>c>=n-3);knopf(T.fertig?FACE(S.hero):bildVon('b'+T.th,()=>art(T.th).b[0].toDataURL()),T.fertig?'':num(T.boss),'boss'+(oben?'':' zu')+(p>T.boss?' gut':' stark'),'Boss mit Kraft '+T.boss,()=>turmBoss(oben,p));
+  const knopf=(bild,text,cls,name,f)=>{const b=document.createElement('button');b.className='raum '+cls;b.setAttribute('aria-label',name);if(bild){const m=new Image();m.src=bild;m.alt='';b.append(m)}if(text){const t=document.createElement('b');t.textContent=text;b.append(t)}b.onclick=f;box.append(b);return b},setz=(b,z,s)=>{b.style.gridRow=z;b.style.gridColumn=s;return b};
+  const oben=T.weg.some(c=>c>=n-3);setz(knopf(T.fertig?FACE(S.hero):bildVon('b'+T.th,()=>art(T.th).b[0].toDataURL()),T.fertig?'':num(T.boss),'boss'+(oben?'':' zu')+(p>T.boss?' gut':' stark'),'Boss mit Kraft '+T.boss,()=>turmTipp('B')),'1','1 / 4');
   for(let y=T.h-1;y>=0;y--)for(let x=0;x<3;x++){
-    const c=y*3+x,[a,v]=T.r[c],frei=c<3||nachbarn(c,n).some(q=>da.has(q)),geht=wirkung(T.r[c],p,k)!=null;
-    if(da.has(c))knopf(c===hier&&!T.fertig?FACE(S.hero):'','','leer'+(c===hier&&!T.fertig?' hier':''),'Leerer Raum',()=>{});
-    else knopf(zellBild(a,v,T.p,c),{g:num(v),t:'+'+num(v),x:'×2',f:'−'+num(v),k:'',c:'+'+num(v)}[a],(frei?'':'zu ')+(geht?'gut':'stark')+(a==='g'?'':' ding'),{g:'Gegner mit Kraft '+v,t:'Trank plus '+v,x:'Verdoppler',f:'Falle minus '+v,k:'Schlüssel',c:'Truhe plus '+v}[a],e=>turmZug(c,frei,e.currentTarget));
+    const c=y*3+x,[a,v]=T.r[c],frei=c<3||nachbarn(c,n).some(q=>da.has(q)),geht=wirkung(T.r[c],p,k)!=null;let b;
+    if(da.has(c))b=knopf(c===hier&&!T.fertig?FACE(S.hero):'','','leer'+(c===hier&&!T.fertig?' hier':''),'Leerer Raum',()=>{});
+    else b=knopf(zellBild(a,v,T.p,c),{g:num(v),t:'+'+num(v),x:'×2',f:'−'+num(v),k:'',c:'+'+num(v)}[a],(frei?'':'zu ')+(geht?'gut':'stark')+(a==='g'?'':' ding'),{g:'Gegner mit Kraft '+v,t:'Trank plus '+v,x:'Verdoppler',f:'Falle minus '+v,k:'Schlüssel',c:'Truhe plus '+v}[a],()=>turmTipp(c));
+    setz(b,T.h-y+1,x+1);b.dataset.c=c;
   }
+  /* Türen sitzen auf den Wänden und stehen offen, sobald einer der beiden Räume leer ist */
+  const tuer=(z,s,art,auf)=>{const t=document.createElement('i');t.className='tuer '+art+(auf?' auf':'');setz(t,z,s);box.append(t)};
+  for(let c=0;c<n;c++){const x=c%3,z=T.h-Math.floor(c/3)+1;if(x<2)tuer(z,x+1,'rechts',da.has(c)||da.has(c+1));tuer(z,x+1,'oben',da.has(c)||da.has(c+3));if(c<3)tuer(z,x+1,'unten',true)}
 }
 function ruettel(b,t){b.classList.remove('nein');void b.offsetWidth;b.classList.add('nein');$('tuin').textContent=t;snd('hurt')}
-function turmZug(c,frei,b){
-  if(T.fertig)return;const {p,k}=turmStand(),[a,v]=T.r[c];
-  if(!frei)return ruettel(b,'Dorthin führt noch kein Weg');
-  if(wirkung(T.r[c],p,k)==null)return ruettel(b,a==='c'?'Dafür brauchst du einen Schlüssel':a==='f'?'Diese Falle überlebst du noch nicht':'Zu stark! Du brauchst mehr als '+num(v));
-  T.weg.push(c);snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();
+/* Weg des Helden durch die leeren Räume. S ist der Platz vor dem Turm, B der Boss */
+function turmWeg(ziel){
+  const n=T.r.length,da=new Set(T.weg),von=T.weg.length?T.weg[T.weg.length-1]:'S',vor=new Map([[von,null]]),Q=[von];
+  const nb=q=>q==='S'?[0,1,2]:[...nachbarn(q,n),...(q<3?['S']:[]),...(q>=n-3?['B']:[])];
+  while(Q.length){const q=Q.shift();if(q===ziel)break;for(const w of nb(q))if(!vor.has(w)&&(w===ziel||w==='S'||da.has(w))){vor.set(w,q);Q.push(w)}}
+  if(!vor.has(ziel))return null;const o=[];for(let q=ziel;q!=null;q=vor.get(q))o.unshift(q);return o;
 }
-function turmBoss(oben,p){
-  if(T.fertig)return;const b=$('raeume').firstChild;
-  if(!oben)return ruettel(b,'Kämpf dich erst bis ganz nach oben');if(p<=T.boss)return ruettel(b,'Zu stark! Du brauchst mehr als '+num(T.boss));
-  T.fertig=true;snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);const t=T;setTimeout(()=>{if(T===t)turmEnde(p)},700);
+async function laufen(weg){
+  const box=$('raeume'),R=box.getBoundingClientRect(),p=weg.map(q=>{if(q==='S')return[R.width/2,R.height+24];const r=(q==='B'?box.firstChild:box.querySelector('[data-c="'+q+'"]')).getBoundingClientRect();return[r.left-R.left+r.width/2,r.top-R.top+r.height/2]});
+  if(!Element.prototype.animate||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const h=box.querySelector('.hier img');if(h)h.style.visibility='hidden';
+  const m=new Image();m.src=FACE(S.hero);m.alt='';m.className='laeufer';box.append(m);
+  await m.animate(p.map(([x,y])=>({transform:`translate(${x-26}px,${y-26}px)`})),{duration:Math.min(750,150+130*(p.length-1)),easing:'linear',fill:'forwards'}).finished.catch(()=>{});m.remove();
+}
+/* Schnelles Tippen: weitere Räume warten, bis der Held angekommen ist */
+async function turmTipp(ziel){
+  const t=T;if(!t||t.fertig)return;if(t.lauf){if(t.folge.length<20)t.folge.push(ziel);return}
+  t.lauf=true;t.folge=[ziel];
+  while(T===t&&!t.fertig&&t.folge.length)if(!await(ziel=t.folge.shift(),ziel==='B'?turmBoss():turmZug(ziel)))t.folge=[];
+  t.lauf=false;
+}
+async function turmZug(c){
+  const t=T,{p,k}=turmStand(),[a,v]=T.r[c],b=$('raeume').querySelector('[data-c="'+c+'"]');if(T.weg.includes(c))return true;
+  const weg=turmWeg(c);if(!weg)return ruettel(b,'Leere zuerst einen Raum direkt daneben');
+  if(wirkung(T.r[c],p,k)==null)return ruettel(b,a==='c'?'Dafür brauchst du einen Schlüssel':a==='f'?'Diese Falle überlebst du noch nicht':'Zu stark! Du brauchst mehr als '+num(v));
+  await laufen(weg);if(T!==t)return false;
+  T.weg.push(c);snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();return true;
+}
+async function turmBoss(){
+  const t=T,{p}=turmStand(),b=$('raeume').firstChild,weg=turmWeg('B');
+  if(!weg)return ruettel(b,'Kämpf dich erst bis ganz nach oben');if(p<=T.boss)return ruettel(b,'Zu stark! Du brauchst mehr als '+num(T.boss));
+  await laufen(weg);if(T!==t)return false;T.fertig=true;snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);setTimeout(()=>{if(T===t)turmEnde(p)},700);
 }
 function sternGross(){$('act0').style.cssText='text-align:center;font-size:36px;line-height:1;color:#d9921f;opacity:1;margin:0'}
 function turmEnde(p){
@@ -1278,8 +1310,8 @@ cv.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId&&mode==='pl
 for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&drag.id===e.pointerId)drag=null});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)KF.pruefen();if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
-function extra(t){if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Erreiche ganz oben den Boss und sei dann stärker als er, in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
-$('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
+function extra(t){if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
+$('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}
 $('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio();save();icons()};$('opt').onclick=optionen;$('hintx').onclick=()=>{S.tip|=1;save();hinweis(0);scene()};$('tzu').onclick=()=>{$('teil').hidden=true};$('tutx').onclick=()=>lehre(9);

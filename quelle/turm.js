@@ -45,25 +45,51 @@ function turmZeichnen(){
   const {p,k}=turmStand(),da=new Set(T.weg),n=T.r.length,hier=T.weg[T.weg.length-1],box=$('raeume');
   $('tuti').textContent=T.tag?'Turm des Tages':'Heldenturm '+S.tu;$('tuin').textContent=T.weg.length+(T.weg.length===1?' Zug':' Züge')+(k?', '+k+' Schlüssel':'');$('tkraft').textContent=num(p);$('tzur').disabled=$('tneu').disabled=!T.weg.length||T.fertig;
   box.textContent='';box.style.gridTemplateRows=`1.25fr repeat(${T.h},1fr)`;
-  const knopf=(bild,text,cls,name,f)=>{const b=document.createElement('button');b.className='raum '+cls;b.setAttribute('aria-label',name);if(bild){const m=new Image();m.src=bild;m.alt='';b.append(m)}if(text){const t=document.createElement('b');t.textContent=text;b.append(t)}b.onclick=f;box.append(b);return b};
-  const oben=T.weg.some(c=>c>=n-3);knopf(T.fertig?FACE(S.hero):bildVon('b'+T.th,()=>art(T.th).b[0].toDataURL()),T.fertig?'':num(T.boss),'boss'+(oben?'':' zu')+(p>T.boss?' gut':' stark'),'Boss mit Kraft '+T.boss,()=>turmBoss(oben,p));
+  const knopf=(bild,text,cls,name,f)=>{const b=document.createElement('button');b.className='raum '+cls;b.setAttribute('aria-label',name);if(bild){const m=new Image();m.src=bild;m.alt='';b.append(m)}if(text){const t=document.createElement('b');t.textContent=text;b.append(t)}b.onclick=f;box.append(b);return b},setz=(b,z,s)=>{b.style.gridRow=z;b.style.gridColumn=s;return b};
+  const oben=T.weg.some(c=>c>=n-3);setz(knopf(T.fertig?FACE(S.hero):bildVon('b'+T.th,()=>art(T.th).b[0].toDataURL()),T.fertig?'':num(T.boss),'boss'+(oben?'':' zu')+(p>T.boss?' gut':' stark'),'Boss mit Kraft '+T.boss,()=>turmTipp('B')),'1','1 / 4');
   for(let y=T.h-1;y>=0;y--)for(let x=0;x<3;x++){
-    const c=y*3+x,[a,v]=T.r[c],frei=c<3||nachbarn(c,n).some(q=>da.has(q)),geht=wirkung(T.r[c],p,k)!=null;
-    if(da.has(c))knopf(c===hier&&!T.fertig?FACE(S.hero):'','','leer'+(c===hier&&!T.fertig?' hier':''),'Leerer Raum',()=>{});
-    else knopf(zellBild(a,v,T.p,c),{g:num(v),t:'+'+num(v),x:'×2',f:'−'+num(v),k:'',c:'+'+num(v)}[a],(frei?'':'zu ')+(geht?'gut':'stark')+(a==='g'?'':' ding'),{g:'Gegner mit Kraft '+v,t:'Trank plus '+v,x:'Verdoppler',f:'Falle minus '+v,k:'Schlüssel',c:'Truhe plus '+v}[a],e=>turmZug(c,frei,e.currentTarget));
+    const c=y*3+x,[a,v]=T.r[c],frei=c<3||nachbarn(c,n).some(q=>da.has(q)),geht=wirkung(T.r[c],p,k)!=null;let b;
+    if(da.has(c))b=knopf(c===hier&&!T.fertig?FACE(S.hero):'','','leer'+(c===hier&&!T.fertig?' hier':''),'Leerer Raum',()=>{});
+    else b=knopf(zellBild(a,v,T.p,c),{g:num(v),t:'+'+num(v),x:'×2',f:'−'+num(v),k:'',c:'+'+num(v)}[a],(frei?'':'zu ')+(geht?'gut':'stark')+(a==='g'?'':' ding'),{g:'Gegner mit Kraft '+v,t:'Trank plus '+v,x:'Verdoppler',f:'Falle minus '+v,k:'Schlüssel',c:'Truhe plus '+v}[a],()=>turmTipp(c));
+    setz(b,T.h-y+1,x+1);b.dataset.c=c;
   }
+  /* Türen sitzen auf den Wänden und stehen offen, sobald einer der beiden Räume leer ist */
+  const tuer=(z,s,art,auf)=>{const t=document.createElement('i');t.className='tuer '+art+(auf?' auf':'');setz(t,z,s);box.append(t)};
+  for(let c=0;c<n;c++){const x=c%3,z=T.h-Math.floor(c/3)+1;if(x<2)tuer(z,x+1,'rechts',da.has(c)||da.has(c+1));tuer(z,x+1,'oben',da.has(c)||da.has(c+3));if(c<3)tuer(z,x+1,'unten',true)}
 }
 function ruettel(b,t){b.classList.remove('nein');void b.offsetWidth;b.classList.add('nein');$('tuin').textContent=t;snd('hurt')}
-function turmZug(c,frei,b){
-  if(T.fertig)return;const {p,k}=turmStand(),[a,v]=T.r[c];
-  if(!frei)return ruettel(b,'Dorthin führt noch kein Weg');
-  if(wirkung(T.r[c],p,k)==null)return ruettel(b,a==='c'?'Dafür brauchst du einen Schlüssel':a==='f'?'Diese Falle überlebst du noch nicht':'Zu stark! Du brauchst mehr als '+num(v));
-  T.weg.push(c);snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();
+/* Weg des Helden durch die leeren Räume. S ist der Platz vor dem Turm, B der Boss */
+function turmWeg(ziel){
+  const n=T.r.length,da=new Set(T.weg),von=T.weg.length?T.weg[T.weg.length-1]:'S',vor=new Map([[von,null]]),Q=[von];
+  const nb=q=>q==='S'?[0,1,2]:[...nachbarn(q,n),...(q<3?['S']:[]),...(q>=n-3?['B']:[])];
+  while(Q.length){const q=Q.shift();if(q===ziel)break;for(const w of nb(q))if(!vor.has(w)&&(w===ziel||w==='S'||da.has(w))){vor.set(w,q);Q.push(w)}}
+  if(!vor.has(ziel))return null;const o=[];for(let q=ziel;q!=null;q=vor.get(q))o.unshift(q);return o;
 }
-function turmBoss(oben,p){
-  if(T.fertig)return;const b=$('raeume').firstChild;
-  if(!oben)return ruettel(b,'Kämpf dich erst bis ganz nach oben');if(p<=T.boss)return ruettel(b,'Zu stark! Du brauchst mehr als '+num(T.boss));
-  T.fertig=true;snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);const t=T;setTimeout(()=>{if(T===t)turmEnde(p)},700);
+async function laufen(weg){
+  const box=$('raeume'),R=box.getBoundingClientRect(),p=weg.map(q=>{if(q==='S')return[R.width/2,R.height+24];const r=(q==='B'?box.firstChild:box.querySelector('[data-c="'+q+'"]')).getBoundingClientRect();return[r.left-R.left+r.width/2,r.top-R.top+r.height/2]});
+  if(!Element.prototype.animate||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const h=box.querySelector('.hier img');if(h)h.style.visibility='hidden';
+  const m=new Image();m.src=FACE(S.hero);m.alt='';m.className='laeufer';box.append(m);
+  await m.animate(p.map(([x,y])=>({transform:`translate(${x-26}px,${y-26}px)`})),{duration:Math.min(750,150+130*(p.length-1)),easing:'linear',fill:'forwards'}).finished.catch(()=>{});m.remove();
+}
+/* Schnelles Tippen: weitere Räume warten, bis der Held angekommen ist */
+async function turmTipp(ziel){
+  const t=T;if(!t||t.fertig)return;if(t.lauf){if(t.folge.length<20)t.folge.push(ziel);return}
+  t.lauf=true;t.folge=[ziel];
+  while(T===t&&!t.fertig&&t.folge.length)if(!await(ziel=t.folge.shift(),ziel==='B'?turmBoss():turmZug(ziel)))t.folge=[];
+  t.lauf=false;
+}
+async function turmZug(c){
+  const t=T,{p,k}=turmStand(),[a,v]=T.r[c],b=$('raeume').querySelector('[data-c="'+c+'"]');if(T.weg.includes(c))return true;
+  const weg=turmWeg(c);if(!weg)return ruettel(b,'Leere zuerst einen Raum direkt daneben');
+  if(wirkung(T.r[c],p,k)==null)return ruettel(b,a==='c'?'Dafür brauchst du einen Schlüssel':a==='f'?'Diese Falle überlebst du noch nicht':'Zu stark! Du brauchst mehr als '+num(v));
+  await laufen(weg);if(T!==t)return false;
+  T.weg.push(c);snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();return true;
+}
+async function turmBoss(){
+  const t=T,{p}=turmStand(),b=$('raeume').firstChild,weg=turmWeg('B');
+  if(!weg)return ruettel(b,'Kämpf dich erst bis ganz nach oben');if(p<=T.boss)return ruettel(b,'Zu stark! Du brauchst mehr als '+num(T.boss));
+  await laufen(weg);if(T!==t)return false;T.fertig=true;snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);setTimeout(()=>{if(T===t)turmEnde(p)},700);
 }
 function sternGross(){$('act0').style.cssText='text-align:center;font-size:36px;line-height:1;color:#d9921f;opacity:1;margin:0'}
 function turmEnde(p){
