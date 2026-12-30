@@ -82,8 +82,8 @@ function turmEnde(p){
 var TB={burg:10,kas:10,schm:10,sch:10,mine:1,held:10},TR=['wind','eil','nebel','zwil','wind+eil','nebel+eil','zwil+wind','nebel+zwil','wind+nebel','zwil+eil'];
 function tagesPlan(tag){const n=Math.floor(Date.parse(tag+'T00:00:00Z')/864e5),ks=TR[n*7%10].split('+'),a=ks.map(k=>REGEL.find(r=>r.k===k));return{hero:n%4,th:n*3%8,ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length}}
 async function tage(){
-  card('Heute','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.tagHolen()}catch(e){d=null}
-  if(!d||d.fehler||!d.turm){if($('ti').textContent==='Heute')$('tx').textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  card('Heute','Wird geladen …',[['Schließen',shut]]);let d,weg=false;try{d=await KF.tagHolen()}catch(e){d=null;weg=/http 404/.test(e.message)}
+  if(!d||d.fehler||!d.turm){if($('ti').textContent==='Heute')$('tx').textContent=weg?'Die Tagesaufgaben werden gerade eingerichtet. Schau bitte später noch einmal vorbei.':'Dafür brauchst du eine Verbindung zum Server.';return}
   TAG=d;if($('ti').textContent!=='Heute'||$('veil').hidden)return;
   const m=d.meine||{},p=tagesPlan(d.tag),v=m.schlacht?m.schlacht.versuche:0,g=d.gestern||{},sieger=[g.turm&&'im Turm '+g.turm,g.schlacht&&'in der Schlacht '+g.schlacht].filter(Boolean).join(', ');
   card('Heute','Alle spielen unter denselben Bedingungen, deine Burg zählt hier nicht. Morgen gibt es neue Aufgaben.'+(sieger?' Gestern vorn: '+sieger+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[

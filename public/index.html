@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.9.0'; window.KF_MIN = '1.3.0';
+window.KF_VERSION = '1.9.1'; window.KF_MIN = '1.3.0';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -98,7 +98,7 @@ window.KF_CONFIG = {
       D('thr').textContent = ''; for (const x of ['Platz', 'Spieler'].concat(art === 'turm' ? ['Züge', 'Kraft'] : art === 'schlacht' ? ['Zeit', 'Besiegt'] : ['Zeit', 'Gebiete', 'Sterne'])) { const th = document.createElement('th'); th.textContent = x; D('thr').append(th); }
       D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
       try {
-        const L = (await rpc('rangliste', { ...T(), p_art: art })).liste; if (KF.tab !== art) return; D('rows').textContent = '';
+        let L = (await rpc('rangliste', { ...T(), p_art: art })).liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
         for (const p of L) {
           const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
           for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); td.textContent = v; if (v === p.nick && v.length > 11) td.className = 'lang'; tr.append(td); }
@@ -412,8 +412,8 @@ function turmEnde(p){
 var TB={burg:10,kas:10,schm:10,sch:10,mine:1,held:10},TR=['wind','eil','nebel','zwil','wind+eil','nebel+eil','zwil+wind','nebel+zwil','wind+nebel','zwil+eil'];
 function tagesPlan(tag){const n=Math.floor(Date.parse(tag+'T00:00:00Z')/864e5),ks=TR[n*7%10].split('+'),a=ks.map(k=>REGEL.find(r=>r.k===k));return{hero:n%4,th:n*3%8,ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length}}
 async function tage(){
-  card('Heute','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.tagHolen()}catch(e){d=null}
-  if(!d||d.fehler||!d.turm){if($('ti').textContent==='Heute')$('tx').textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  card('Heute','Wird geladen …',[['Schließen',shut]]);let d,weg=false;try{d=await KF.tagHolen()}catch(e){d=null;weg=/http 404/.test(e.message)}
+  if(!d||d.fehler||!d.turm){if($('ti').textContent==='Heute')$('tx').textContent=weg?'Die Tagesaufgaben werden gerade eingerichtet. Schau bitte später noch einmal vorbei.':'Dafür brauchst du eine Verbindung zum Server.';return}
   TAG=d;if($('ti').textContent!=='Heute'||$('veil').hidden)return;
   const m=d.meine||{},p=tagesPlan(d.tag),v=m.schlacht?m.schlacht.versuche:0,g=d.gestern||{},sieger=[g.turm&&'im Turm '+g.turm,g.schlacht&&'in der Schlacht '+g.schlacht].filter(Boolean).join(', ');
   card('Heute','Alle spielen unter denselben Bedingungen, deine Burg zählt hier nicht. Morgen gibt es neue Aufgaben.'+(sieger?' Gestern vorn: '+sieger+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[
