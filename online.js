@@ -1,0 +1,69 @@
+/* Kronfeste online: Anmeldung, Spielstand und Highscore über Supabase */
+(() => {
+  const C = window.KF_CONFIG || {}, SK = 'kronfeste_sitzung', D = i => document.getElementById(i);
+  let sess = null;
+  try { sess = JSON.parse(localStorage.getItem(SK)); } catch (e) {}
+  const MSG = { nick: 'Der Nickname braucht 3 bis 16 Zeichen: Buchstaben, Ziffern, _ oder -.', verboten: 'Dieser Nickname ist nicht erlaubt.', passwort: 'Das Passwort braucht 8 bis 72 Zeichen.',
+    vergeben: 'Dieser Nickname ist schon vergeben.', falsch: 'Nickname oder Passwort stimmt nicht.', gesperrt: 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', voll: 'Gerade melden sich sehr viele an. Bitte später nochmal.', netz: 'Keine Verbindung zum Server.' };
+  async function rpc(fn, body) {
+    if (!C.url || !C.key) throw new Error('config');
+    const r = await fetch(C.url.replace(/\/$/, '') + '/rest/v1/rpc/kf_' + fn, { method: 'POST', headers: { apikey: C.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const d = await r.json();
+    if (d && d.fehler === 'sitzung') { drop(); location.reload(); }
+    return d;
+  }
+  function drop() { try { localStorage.removeItem(SK); if (sess) localStorage.removeItem('kronfeste1_' + sess.nick.toLowerCase()); } catch (e) {} }
+  const T = () => ({ p_token: sess && sess.token });
+  const KF = window.KF = {
+    nick: sess ? sess.nick : '',
+    doc: {
+      async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; return { exists: !!d.stand, data: () => d.stand }; },
+      async set(v) { const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.fehler) throw d; }
+    },
+    begin(g) { g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); },
+    async end(g, t) {
+      const id = await g.lauf; if (!id) return 'Ohne Verbindung gestartet, zählt nicht für den Highscore.';
+      for (let i = 0; i < 3; i++) {
+        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t }); return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '.'; }
+        catch (e) { await new Promise(r => setTimeout(r, 1500)); }
+      }
+      return 'Keine Verbindung, der Highscore wurde nicht übertragen.';
+    },
+    async board() {
+      D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
+      D('konto').textContent = 'Angemeldet als ' + KF.nick;
+      try {
+        const L = (await rpc('rangliste', T())).liste;
+        for (const p of L) {
+          const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
+          for (const v of [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); }
+          D('rows').append(tr);
+        }
+        D('bi').textContent = L.length ? 'Gereiht nach dem Rekord in der Belagerung' : 'Noch niemand dabei. Hol dir den ersten Platz!';
+      } catch (e) { D('bi').textContent = MSG.netz; }
+    }
+  };
+  addEventListener('DOMContentLoaded', () => {
+    D('score').onclick = KF.board;
+    D('bback').onclick = () => { D('board').hidden = true; D('hub').hidden = false; };
+    D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
+    D('weg').onclick = () => { D('del').hidden = !D('del').hidden; D('dpw').focus(); };
+    D('del').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
+    if (sess) return;
+    D('login').hidden = false;
+    D('login').addEventListener('keydown', e => e.stopPropagation());
+    let busy = false;
+    const go = async fn => {
+      if (busy) return; const n = D('nick').value.trim(), p = D('pw').value;
+      if (!/^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$/.test(n)) return D('lmsg').textContent = MSG.nick;
+      if (fn === 'registrieren' && p.length < 8) return D('lmsg').textContent = MSG.passwort;
+      busy = true; D('lmsg').textContent = 'Einen Moment …';
+      try { const d = await rpc(fn, { p_nick: n, p_pw: p }); if (d.fehler) D('lmsg').textContent = MSG[d.fehler]; else { localStorage.setItem(SK, JSON.stringify(d)); location.reload(); } }
+      catch (e) { D('lmsg').textContent = e.message === 'config' ? 'Der Server ist noch nicht eingerichtet (config.js).' : MSG.netz; }
+      busy = false;
+    };
+    D('lform').onsubmit = e => { e.preventDefault(); go('anmelden'); };
+    D('reg').onclick = () => go('registrieren');
+  });
+})();
