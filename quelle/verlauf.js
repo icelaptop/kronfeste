@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.12.0','Silvester auf der Kronfeste',['Vom 31. Dezember bis zum 2. Jänner steigt über Burg und Schlachtfeld ein Feuerwerk auf. In den Einstellungen und in der Pause kannst du es an diesen Tagen abschalten.']],
   ['1.11.0','Heldenturm leichter zu verstehen',['Im Heldenturm zeigen Türen, wohin du gehen kannst, und dein Held läuft sichtbar zum nächsten Raum.','Konto löschen fragt jetzt zweimal nach, damit nichts aus Versehen verloren geht.']],
   ['1.10.0','Besserer Einstieg',['Nach einer Niederlage siehst du, welches Gebäude dir gerade am meisten hilft.','Neue Spieler werden nach dem ersten Sieg durch den Burgausbau geführt und bekommen kurze Hinweise, sobald etwas Neues wichtig wird.','Die Einführung lässt sich in den Einstellungen wiederholen.']],
   ['1.9.0','Heldenturm und Tagesaufgaben',['Neues Minispiel Heldenturm: Räume in kluger Reihenfolge erobern, bis dein Held stärker ist als der Boss. Es gibt endlos viele Türme.','Turm des Tages und Tagesschlacht: Alle spielen unter denselben Bedingungen, mit eigenen Ranglisten.','Dieser Versionsverlauf. Du findest ihn jederzeit in den Einstellungen.']],

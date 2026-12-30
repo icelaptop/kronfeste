@@ -28,6 +28,7 @@ button small{display:block;font:600 14px/1.3 Nunito,sans-serif}
 
 <style>
 #hub{position:fixed;inset:0;overflow:hidden;background:linear-gradient(#f28f6b,#ffd79a 45%,#8a9a45 45.1%,#5d7434)}
+#fwk{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#hub:not(.silvester) #fwk{display:none}#hub.silvester{background:linear-gradient(#0d1233,#4a4586 45%,#4d5a35 45.1%,#36471f)}#hub.silvester #scene{filter:brightness(.72) saturate(.95)}#hub.silvester #top>div:first-child{color:#fff4e0}
 #scene{position:absolute;inset:88px 0 172px;width:100%;height:calc(100% - 260px);overflow:visible}
 #scene g[role=button]{cursor:pointer;outline-offset:4px}
 #top{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px max(14px,calc(50vw - 300px))}
@@ -41,7 +42,7 @@ button small{display:block;font:600 14px/1.3 Nunito,sans-serif}
 #go button{min-height:66px;font-size:22px}#go button{grid-column:span 3}#go .low{grid-column:span 2;padding-inline:4px;min-height:46px;font-size:17px;background:var(--ink);color:var(--paper);position:relative}#go .low em{position:absolute;right:-6px;top:-8px;min-width:26px;height:26px;border-radius:13px;background:var(--gold);color:var(--ink);font-style:normal;font-size:16px;line-height:26px}#go #siege{font-size:18px;padding-inline:6px}
 </style>
 <div id="hub">
-  <svg id="scene" viewBox="0 -50 400 562" aria-label="Deine Burg"></svg>
+  <canvas id="fwk" aria-hidden="true"></canvas><svg id="scene" viewBox="0 -50 400 562" aria-label="Deine Burg"></svg>
   <div id="top"><div><h1>Kronfeste</h1><p id="rank"></p><p id="saved"></p><p id="ver"></p></div><div id="rechts"><button id="prof" aria-label="Profil"><img id="pbild" alt=""></button><button id="opt" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 6h9M19 6h1M4 12h2M12 12h8M4 18h7M17 18h3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="16" cy="6" r="2.8"/><circle cx="9" cy="12" r="2.8"/><circle cx="14" cy="18" r="2.8"/></svg></button><div id="purse"><i class="coin"></i><b id="gold"></b></div></div></div>
   <div id="hint" hidden><p id="hintt" aria-live="polite"></p><button id="hintx"></button></div>
   <button id="upd" hidden></button>
@@ -153,6 +154,6 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 #tfuss{display:flex;gap:10px;align-items:center;padding:12px max(14px,calc(50vw - 200px)) 22px;background:#6e8238}#theld{width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 3px var(--gold);flex:none}#tkraft{font-size:28px;line-height:1;color:#fff;background:var(--ink);border-radius:12px;padding:9px 12px;margin-right:auto}#tfuss button{padding:8px 11px;font-size:17px}
 #verlauf{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}#verlauf header{position:sticky;top:0}#vliste{max-width:600px;margin:auto;padding:14px;display:grid;gap:12px}#vliste section{background:var(--paper);border-radius:14px;padding:14px 16px}#vliste small{font-size:14px;color:var(--wine)}#vliste h3{font:22px/1.1 "Lilita One",Nunito,sans-serif;margin:2px 0 6px}#vliste ul{margin:0;padding-left:20px}#vliste li{margin-bottom:4px}
 </style>
-<script src="verlauf.js"></script><script src="turm.js"></script><script src="spiel.js"></script>
+<script src="verlauf.js"></script><script src="feuerwerk.js"></script><script src="turm.js"></script><script src="spiel.js"></script>
 </body>
 </html>
