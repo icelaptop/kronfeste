@@ -470,3 +470,16 @@ revoke execute on all functions in schema kf from public, anon, authenticated;
 revoke execute on function public.kf_code(text,text), public.kf_zuruecksetzen(text,text,text), public.kf_rangliste(text,text) from public;
 grant execute on function public.kf_code(text,text), public.kf_zuruecksetzen(text,text,text), public.kf_rangliste(text,text) to anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- Automatisch aufräumen: Missbrauchsschutz nach einer Stunde, ungenutzte Konten nach 24 Monaten
+create or replace function kf.aufraeumen() returns void language sql set search_path='' as $$
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  delete from kf.sitzung where bis < now();
+  delete from kf.spieler where zuletzt < now()-interval '24 months' $$;
+revoke execute on function kf.aufraeumen() from public, anon, authenticated;
+do $$ begin
+  if exists(select 1 from pg_available_extensions where name='pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('kronfeste-aufraeumen','*/10 * * * *','select kf.aufraeumen()');
+  end if;
+end $$;
