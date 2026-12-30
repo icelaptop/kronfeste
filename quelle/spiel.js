@@ -562,7 +562,7 @@ function finish(){
   const up=hlv(g.hero)>h0?' '+HERO[g.hero].n+' erreicht Stufe '+hlv(g.hero)+'!':'';
   const again=()=>start(g.mode,g.L);
   if(g.over>0){
-    const old=rank(),a=area(g.L),re=g.L<S.L,m0=re?starsAt(g.L):0,mk1=1|(g.t<=STERNZEIT?2:0)|(g.hits<=5?4:0),m1=m0|mk1,ns=bits(m1)-bits(m0),bonus=ns*(20+5*g.L);
+    const old=rank(),a=area(g.L),re=g.L<S.L,m0=re?starsAt(g.L):0,mk1=1|(g.t<=STERNZEIT?2:0)|(g.hits<=STERNTREFFER?4:0),m1=m0|mk1,ns=bits(m1)-bits(m0),bonus=ns*(20+5*g.L);
     S.st[g.L]=m1;S.gold+=bonus;S.day.p.stars=(S.day.p.stars||0)+ns;S.L=Math.max(S.L,g.L+1);S.fail=0;save();
     card(re?a+' verteidigt':a+' erobert','Beute: '+num(c+bonus)+' Gold. Größter Trupp: '+num(g.peak)+'.'+(rank()!==old?' Du bist jetzt '+rank()+'!':'')+up,
       STAR.map(([b,n])=>[(mk1&b?'★ ':'☆ ')+n+(b===4&&!(mk1&4)?' ('+g.hits+')':b===2&&!(mk1&2)?' ('+zehntel(g.t,true)+')':''),()=>{},{off:1}]).concat([['Zur Burg',hub,M],re?['Zur Landkarte',()=>{hub();shut();map()}]:['Weiter nach '+area(S.L),()=>start('level')]]));
@@ -575,10 +575,11 @@ function finish(){
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
-var STERNZEIT=64,zehntel=(t,auf)=>((auf?Math.ceil:Math.floor)(t*10-(auf?1e-6:-1e-6))/10).toLocaleString('de-DE',{minimumFractionDigits:1});
+var STERNZEIT=64,STERNTREFFER=5,zehntel=(t,auf)=>((auf?Math.ceil:Math.floor)(t*10-(auf?1e-6:-1e-6))/10).toLocaleString('de-DE',{minimumFractionDigits:1});
 function uhr(){
-  const u=$('uhr'),lv=G.mode==='level';u.hidden=!lv;if(!lv)return;
+  const u=$('uhr'),lv=G.mode==='level';$('ziele').hidden=!lv;if(!lv)return;
   const zu=G.t>STERNZEIT;u.className=zu?'zu':G.t>STERNZEIT-10?'knapp':'';$('uhrt').textContent=(zu?'☆ ':'★ ')+zehntel(G.t,zu);$('uhrz').textContent=' / '+STERNZEIT+' s';
+  const weg=G.hits>STERNTREFFER;$('tref').className=weg?'zu':G.hits===STERNTREFFER?'knapp':'';$('treft').textContent=(weg?'☆ ':'★ ')+G.hits;$('trefz').textContent=' / '+STERNTREFFER+' Treffer';
 }
 function hud(){
   uhr();

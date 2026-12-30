@@ -571,3 +571,82 @@ begin
   return json_build_object('neu',neu,'platz',platz,'woche',wplatz);
 end $$;
 notify pgrst, 'reload schema';
+
+-- Sterne im Highscore und tägliche Sicherung
+alter table kf.spieler add column if not exists sterne int not null default 0;
+create or replace function kf.sterne(s jsonb, g int) returns int language sql immutable set search_path='' as $$
+  select coalesce(sum(case when s->'st'->>(l::text) ~ '^[0-7]$' then greatest(1, ((s->'st'->>(l::text))::int & 1) + ((s->'st'->>(l::text))::int >> 1 & 1) + ((s->'st'->>(l::text))::int >> 2 & 1)) else 1 end),0)::int
+  from generate_series(1, least(g, 9999)) l $$;
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 12000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  l := (p_stand->>'L')::int;
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+  end if;
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 60-heute));
+  update kf.spieler set stand=p_stand, zuletzt=now(), gebiete=gebiete+plus, sterne=kf.sterne(p_stand, a.gebiete+plus), uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  return json_build_object('ok',true);
+end $$;
+update kf.spieler set sterne=kf.sterne(stand, gebiete) where stand is not null;
+
+create or replace function public.kf_rangliste(p_token text default null, p_art text default 'gesamt') returns json
+language sql stable security definer set search_path='' as $$
+  with r as (
+    select id,nick,rekord,gebiete,sterne,row_number() over(order by rekord desc, rekord_am nulls last, gebiete desc, sterne desc, id) platz
+      from kf.spieler where p_art is distinct from 'woche' and (rekord>0 or gebiete>0)
+    union all
+    select s.id,s.nick,w.rekord,s.gebiete,s.sterne,row_number() over(order by w.rekord desc, w.am, s.id)
+      from kf.woche w join kf.spieler s on s.id=w.spieler where p_art='woche' and w.montag=kf.montag(now()))
+  select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'rekord',rekord,'gebiete',gebiete,'sterne',sterne,'ich',ich) order by platz),'[]'::json))
+  from (select r.*, r.id is not distinct from kf.wer(p_token) ich from r) q where platz<=100 or ich $$;
+
+create table if not exists kf.sicherung(tag date primary key, am timestamptz not null default now(), spieler int not null, daten jsonb not null);
+alter table kf.sicherung enable row level security;
+create or replace function kf.sichern() returns text language plpgsql set search_path='' as $$
+declare n int; t date := (now() at time zone 'Europe/Vienna')::date;
+begin
+  select count(*) into n from kf.spieler;
+  insert into kf.sicherung(tag,spieler,daten) values(t, n, jsonb_build_object(
+      'spieler',(select coalesce(jsonb_agg(to_jsonb(s)),'[]'::jsonb) from kf.spieler s),
+      'woche',(select coalesce(jsonb_agg(to_jsonb(w)),'[]'::jsonb) from kf.woche w)))
+    on conflict(tag) do update set am=now(), spieler=excluded.spieler, daten=excluded.daten;
+  delete from kf.sicherung where tag <= t - case when n > 3000 then 3 else 14 end;
+  return n||' Spieler gesichert am '||t;
+end $$;
+-- Nur für den Betreiber. Ohne Nickname kommen fehlende Konten zurück, vorhandene bleiben unberührt.
+-- Mit Nickname wird genau dieses Konto auf den gesicherten Stand gesetzt.
+create or replace function kf.wiederherstellen(p_tag date, p_nick text default null) returns text language plpgsql set search_path='' as $$
+declare d jsonb; n int := 0; r kf.spieler;
+begin
+  select daten into d from kf.sicherung where tag=p_tag;
+  if d is null then return 'Keine Sicherung vom '||p_tag; end if;
+  for r in select x.* from jsonb_populate_recordset(null::kf.spieler, d->'spieler') x where p_nick is null or lower(x.nick)=lower(p_nick) loop
+    if p_nick is not null then delete from kf.spieler where id=r.id; end if;
+    insert into kf.spieler overriding system value select r.* on conflict do nothing;
+    if found then n := n+1;
+      insert into kf.woche select w.* from jsonb_populate_recordset(null::kf.woche, d->'woche') w where w.spieler=r.id on conflict do nothing;
+    end if;
+  end loop;
+  return n||' Konten wiederhergestellt';
+end $$;
+revoke all on all tables in schema kf from public, anon, authenticated;
+revoke execute on all functions in schema kf from public, anon, authenticated;
+do $$ begin
+  if exists(select 1 from pg_extension where extname='pg_cron') then
+    perform cron.schedule('kronfeste-sichern','20 3 * * *','select kf.sichern()');
+  end if;
+end $$;
+notify pgrst, 'reload schema';

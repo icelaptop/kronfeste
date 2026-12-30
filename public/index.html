@@ -8,7 +8,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.4.1'; window.KF_MIN = '1.3.0';
+window.KF_VERSION = '1.5.0'; window.KF_MIN = '1.3.0';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -81,10 +81,10 @@ window.KF_CONFIG = {
         const L = (await rpc('rangliste', { ...T(), p_art: art })).liste; D('rows').textContent = '';
         for (const p of L) {
           const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
-          for (const v of [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); }
+          for (const v of [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); td.textContent = v; if (v === p.nick && v.length > 11) td.className = 'lang'; tr.append(td); }
           D('rows').append(tr);
         }
-        D('bi').textContent = L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach dem Rekord in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
+        D('bi').textContent = L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
     }
   };
@@ -185,7 +185,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #prog{flex:1;background:var(--ink);color:var(--paper);border-radius:12px;padding:5px 12px 9px;font-size:15px}
 #prog p{margin:0;display:flex;justify-content:space-between}
 #bar{height:7px;border-radius:4px;background:#ffffff33;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--gold)}
-#uhr{position:absolute;top:64px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:12px;padding:3px 12px;font-size:15px;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}#uhr b{font-size:20px;color:var(--gold);display:inline-block;min-width:62px}#uhr.knapp{background:var(--gold);color:var(--ink)}#uhr.knapp b{color:var(--ink)}#uhr.zu{opacity:.75}#uhr.zu b{color:var(--paper)}
+#ziele{position:absolute;top:64px;left:0;right:0;display:flex;justify-content:center;gap:8px;pointer-events:none}#ziele div{background:var(--ink);color:var(--paper);border-radius:12px;padding:3px 10px;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}#ziele b{font-size:19px;color:var(--gold);display:inline-block}#uhrt{min-width:59px}#ziele .knapp{background:var(--gold);color:var(--ink)}#ziele .knapp b{color:var(--ink)}#ziele .zu{opacity:.75}#ziele .zu b{color:var(--paper)}
 #skill{position:absolute;right:max(14px,calc(50vw - 290px));bottom:18px;width:78px;height:78px;border-radius:50%;padding:0;background:var(--wine);color:#fff;font-size:15px;line-height:1.1;box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold);overflow:hidden}
 #skill i{position:absolute;inset:0;background:#1a0a12cc;transform-origin:bottom;transform:scaleY(0)}#skill span{position:relative;white-space:pre}
 </style>
@@ -196,7 +196,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
     <div id="prog"><p><span id="lv"></span><span id="st"></span></p><div id="bar"><i id="fill"></i></div></div>
     <button id="snd" aria-label="Ton"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path id="wave" d="M15.5 8a5 5 0 0 1 0 8zM16 4.5v2a6 6 0 0 1 0 11v2a8 8 0 0 0 0-15z"/></svg></button>
   </div>
-  <div id="uhr" role="timer" hidden><b id="uhrt"></b><span id="uhrz"></span></div>
+  <div id="ziele" hidden><div id="uhr" role="timer"><b id="uhrt"></b><span id="uhrz"></span></div><div id="tref"><b id="treft"></b><span id="trefz"></span></div></div>
   <button id="skill"><i id="cool"></i><span id="skn"></span></button>
 </div>
 
@@ -212,8 +212,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #board header{position:sticky;top:0;display:flex;gap:12px;align-items:center;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}
 #board header div{flex:1}#board h2{font-size:26px;line-height:1.05;margin:0}#board header p{margin:0;font-size:14px}#board header button{background:var(--gold);flex:none}
 #board main{max-width:600px;margin:auto;padding:14px}
-#board table{width:100%;border-collapse:collapse}#board th{text-align:left;font-size:14px;padding:4px 8px}#board td{padding:11px 8px;background:var(--paper);border-bottom:3px solid #f6d3a0;overflow-wrap:anywhere}
-#board td:first-child{font-family:"Lilita One";border-radius:10px 0 0 10px;width:52px}#board td:last-child{border-radius:0 10px 10px 0}#board :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap}
+#board table{width:100%;border-collapse:collapse}#board th{text-align:left;font-size:13px;padding:4px 6px}#board td{padding:11px 6px;background:var(--paper);border-bottom:3px solid #f6d3a0;overflow-wrap:anywhere}
+#board td:first-child{font-family:"Lilita One";border-radius:10px 0 0 10px;width:40px;padding-left:10px}#board td.lang{font-size:14px;line-height:1.2}@media(max-width:350px){#board td{font-size:14px;padding-inline:4px}#board td.lang{font-size:12.5px}}#board td:last-child{border-radius:0 10px 10px 0}#board :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap}
 #board tr:nth-child(-n+3) td:first-child{background:var(--gold)}#board .ich td{background:var(--wine)!important;color:#fff}
 #tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}#acc{margin-top:22px;display:grid;gap:10px}#acc p{margin:0}#acc>div{display:flex;gap:10px;flex-wrap:wrap}#acc a,#login a{color:var(--wine)}#del,#pwf,#cf{display:grid;gap:8px}#codebox{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#3a1626b0}#codebox div{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;display:grid;gap:12px;text-align:center}#codebox h2{margin:0;font-size:28px;line-height:1.1}#codebox p{margin:0}#codetxt{font:800 clamp(16px,4.9vw,21px) ui-monospace,Menlo,Consolas,monospace;background:#fff;border:2px dashed var(--wine);border-radius:12px;padding:12px 4px;user-select:all;-webkit-user-select:all}.link{background:none;min-height:40px;font:600 16px Nunito,sans-serif;text-decoration:underline;color:var(--wine)}
 #login{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a162640;overflow:auto}
@@ -223,7 +223,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <div id="board" hidden><header><div><h2>Highscore</h2><p id="bi"></p></div><button id="bback">Zur Burg</button></header><main>
   <div id="tabs"><button id="tg" class="main">Gesamt</button><button id="tw">Diese Woche</button></div>
-  <table><thead><tr><th>Platz</th><th>Spieler</th><th>Belagerung</th><th>Gebiete</th></tr></thead><tbody id="rows"></tbody></table>
+  <table><thead><tr><th>Platz</th><th>Spieler</th><th>Zeit</th><th>Gebiete</th><th>Sterne</th></tr></thead><tbody id="rows"></tbody></table>
   <section id="acc"><p id="konto"></p><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="raus">Abmelden</button><button id="pwneu">Passwort ändern</button><button id="cneu">Wiederherstellungscode</button><button id="weg">Konto löschen</button></div>
   <form id="cf" hidden><p>Du bekommst einen neuen Code. Ein früherer gilt dann nicht mehr.</p><label>Passwort zur Bestätigung<input id="cpw" type="password" maxlength="72" autocomplete="current-password"></label><p id="cmsg" role="status"></p><button>Neuen Code anzeigen</button></form>
   <form id="pwf" hidden><label>Bisheriges Passwort<input id="pa" type="password" maxlength="72" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="pn" type="password" maxlength="72" autocomplete="new-password"></label><p id="pmsg" role="status"></p><button>Passwort speichern</button></form>
@@ -803,7 +803,7 @@ function finish(){
   const up=hlv(g.hero)>h0?' '+HERO[g.hero].n+' erreicht Stufe '+hlv(g.hero)+'!':'';
   const again=()=>start(g.mode,g.L);
   if(g.over>0){
-    const old=rank(),a=area(g.L),re=g.L<S.L,m0=re?starsAt(g.L):0,mk1=1|(g.t<=STERNZEIT?2:0)|(g.hits<=5?4:0),m1=m0|mk1,ns=bits(m1)-bits(m0),bonus=ns*(20+5*g.L);
+    const old=rank(),a=area(g.L),re=g.L<S.L,m0=re?starsAt(g.L):0,mk1=1|(g.t<=STERNZEIT?2:0)|(g.hits<=STERNTREFFER?4:0),m1=m0|mk1,ns=bits(m1)-bits(m0),bonus=ns*(20+5*g.L);
     S.st[g.L]=m1;S.gold+=bonus;S.day.p.stars=(S.day.p.stars||0)+ns;S.L=Math.max(S.L,g.L+1);S.fail=0;save();
     card(re?a+' verteidigt':a+' erobert','Beute: '+num(c+bonus)+' Gold. Größter Trupp: '+num(g.peak)+'.'+(rank()!==old?' Du bist jetzt '+rank()+'!':'')+up,
       STAR.map(([b,n])=>[(mk1&b?'★ ':'☆ ')+n+(b===4&&!(mk1&4)?' ('+g.hits+')':b===2&&!(mk1&2)?' ('+zehntel(g.t,true)+')':''),()=>{},{off:1}]).concat([['Zur Burg',hub,M],re?['Zur Landkarte',()=>{hub();shut();map()}]:['Weiter nach '+area(S.L),()=>start('level')]]));
@@ -816,10 +816,11 @@ function finish(){
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
-var STERNZEIT=64,zehntel=(t,auf)=>((auf?Math.ceil:Math.floor)(t*10-(auf?1e-6:-1e-6))/10).toLocaleString('de-DE',{minimumFractionDigits:1});
+var STERNZEIT=64,STERNTREFFER=5,zehntel=(t,auf)=>((auf?Math.ceil:Math.floor)(t*10-(auf?1e-6:-1e-6))/10).toLocaleString('de-DE',{minimumFractionDigits:1});
 function uhr(){
-  const u=$('uhr'),lv=G.mode==='level';u.hidden=!lv;if(!lv)return;
+  const u=$('uhr'),lv=G.mode==='level';$('ziele').hidden=!lv;if(!lv)return;
   const zu=G.t>STERNZEIT;u.className=zu?'zu':G.t>STERNZEIT-10?'knapp':'';$('uhrt').textContent=(zu?'☆ ':'★ ')+zehntel(G.t,zu);$('uhrz').textContent=' / '+STERNZEIT+' s';
+  const weg=G.hits>STERNTREFFER;$('tref').className=weg?'zu':G.hits===STERNTREFFER?'knapp':'';$('treft').textContent=(weg?'☆ ':'★ ')+G.hits;$('trefz').textContent=' / '+STERNTREFFER+' Treffer';
 }
 function hud(){
   uhr();
