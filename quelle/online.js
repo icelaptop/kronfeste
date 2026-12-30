@@ -61,7 +61,9 @@
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
     profil() {
       D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del']) D(i).hidden = true;
-      D('konto').textContent = rank() + ', ' + (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
+      const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
+      D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
+      D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
       D('profil').hidden = false;
     },
     melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Spielversion, Gebiet, Browser und Bildschirmgröße' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },

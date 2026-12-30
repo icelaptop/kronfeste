@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'sha256-ku2468zdGsG6Fbgli8RIRg0hAyZYFiI4+wmLrBQS8I8=' 'sha256-tidXbd6hxkTiKwQq3IF8Asx2rIpMVIxmYd9cBxWijkA='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://bvukkcvudxyvopogiydw.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'none'; script-src 'sha256-XTVcNXPMKtF+I4fv5hUXESMw/C5S227oGk/vkG5Tw7Q=' 'sha256-B/lrFzJazgZIrsOiT1rlUtza8w4t8c9QIPs8NLgG28w='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://bvukkcvudxyvopogiydw.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
