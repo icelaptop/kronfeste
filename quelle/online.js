@@ -15,19 +15,24 @@
   }
   function drop() { try { localStorage.removeItem(SK); if (sess) localStorage.removeItem('kronfeste1_' + sess.nick.toLowerCase()); } catch (e) {} }
   const T = () => ({ p_token: sess && sess.token });
+  let gast = false; try { gast = !sess && localStorage.getItem('kronfeste_gast') === '1'; } catch (e) {}
   const KF = window.KF = {
-    nick: sess ? sess.nick : '',
+    nick: sess ? sess.nick : '', gast,
     doc: {
       async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; return { exists: !!d.stand, data: () => d.stand }; },
       async set(v) { const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.fehler) throw d; }
     },
-    begin(g) { g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
+    begin(g) { if (!KF.nick) return; g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
     tick(g) {
+      if (!g.lauf) return;
       const p = Math.floor(g.t / 15); if (p <= g.puls || g.over) return; g.puls = p;
       const b = { p_sek: Math.floor(g.t), p_kills: g.kills, p_n: g.n };
       g.kette = g.kette.then(() => g.lauf).then(id => id && rpc('puls', { ...T(), p_lauf: id, ...b })).catch(() => {});
     },
     async end(g, t) {
+      if (KF.gast) {
+        try { const p = 1 + (await rpc('rangliste', { p_token: null, p_art: 'gesamt' })).liste.filter(x => x.rekord >= t).length; return p <= 100 ? 'Damit wärst du im Highscore auf Platz ' + p + '. Dafür brauchst du ein Konto.' : ''; } catch (e) { return ''; }
+      }
       await Promise.race([g.kette, new Promise(r => setTimeout(r, 4000))]);
       const id = await g.lauf; if (!id) return 'Ohne Verbindung gestartet, zählt nicht für den Highscore.';
       for (let i = 0; i < 3; i++) {
@@ -54,7 +59,7 @@
     async board(art) {
       art = art === 'woche' ? 'woche' : 'gesamt'; D('tw').className = art === 'woche' ? 'main' : ''; D('tg').className = art === 'woche' ? '' : 'main';
       D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
-      D('konto').textContent = 'Angemeldet als ' + KF.nick;
+      D('konto').textContent = KF.nick ? 'Angemeldet als ' + KF.nick : 'Du spielst als Gast. Dein Spielstand liegt nur in diesem Browser.'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick;
       try {
         const L = (await rpc('rangliste', { ...T(), p_art: art })).liste; D('rows').textContent = '';
         for (const p of L) {
@@ -80,10 +85,18 @@
     D('pwneu').onclick = () => { D('pwf').hidden = !D('pwf').hidden; D('pa').focus(); };
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;
-    D('login').hidden = false;
+    const GK = 'kronfeste_gast', GS = 'kronfeste1_*gast';
+    KF.konto = () => { D('board').hidden = true; D('hub').hidden = false; D('gast').textContent = 'Weiter als Gast'; D('uebern').hidden = false; D('login').hidden = false; };
+    D('anlegen').onclick = KF.konto;
+    D('gast').onclick = () => { D('login').hidden = true; if (KF.gast) return; KF.gast = true; try { localStorage.setItem(GK, '1'); } catch (e) {} hub(); };
+    if (KF.gast) save(); else D('login').hidden = false;
     D('login').addEventListener('keydown', e => e.stopPropagation());
     let busy = false;
-    const rein = d => { const fertig = () => { localStorage.setItem(SK, JSON.stringify({ token: d.token, nick: d.nick })); location.reload(); }; if (d.code) { D('login').hidden = true; zeigCode(d.code, fertig); } else fertig(); };
+    const rein = (d, neu) => { const fertig = () => {
+        localStorage.setItem(SK, JSON.stringify({ token: d.token, nick: d.nick }));
+        /* Beim Registrieren den Gast-Spielstand mitnehmen. Der Rekord zählt nur mit Konto. */
+        if (neu && KF.gast) { S.best = 0; localStorage.setItem('kronfeste1_' + d.nick.toLowerCase(), JSON.stringify(S)); localStorage.removeItem(GS); }
+        localStorage.removeItem(GK); location.reload(); }; if (d.code) { D('login').hidden = true; zeigCode(d.code, fertig); } else fertig(); };
     D('vergessen').onclick = () => { D('lform').hidden = true; D('rform').hidden = false; D('rn').value = D('nick').value; };
     D('rback').onclick = () => { D('lform').hidden = false; D('rform').hidden = true; };
     D('rform').onsubmit = async e => { e.preventDefault(); if (busy) return; busy = true; D('rmsg').textContent = 'Einen Moment …'; try { const d = await rpc('zuruecksetzen', { p_nick: D('rn').value.trim(), p_code: D('rc').value, p_neu: D('rp').value }); if (d.fehler) D('rmsg').textContent = MSG[d.fehler]; else rein(d); } catch (x) { D('rmsg').textContent = MSG.netz; } busy = false; };
@@ -92,7 +105,7 @@
       if (!/^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$/.test(n)) return D('lmsg').textContent = MSG.nick;
       if (fn === 'registrieren' && p.length < 8) return D('lmsg').textContent = MSG.passwort;
       busy = true; D('lmsg').textContent = 'Einen Moment …';
-      try { const d = await rpc(fn, { p_nick: n, p_pw: p }); if (d.fehler) D('lmsg').textContent = MSG[d.fehler]; else rein(d); }
+      try { const d = await rpc(fn, { p_nick: n, p_pw: p }); if (d.fehler) D('lmsg').textContent = MSG[d.fehler]; else rein(d, fn === 'registrieren'); }
       catch (e) { D('lmsg').textContent = e.message === 'config' ? 'Der Server ist gerade nicht erreichbar.' : MSG.netz; }
       busy = false;
     };

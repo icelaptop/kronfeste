@@ -483,3 +483,91 @@ do $$ begin
     perform cron.schedule('kronfeste-aufraeumen','*/10 * * * *','select kf.aufraeumen()');
   end if;
 end $$;
+
+-- Gastspielstände übernehmen und Rekorde strenger prüfen
+alter table kf.spieler add column if not exists uebernommen boolean not null default false;
+alter table kf.spieler add column if not exists geb_tag date;
+alter table kf.spieler add column if not exists geb_heute int not null default 0;
+alter table kf.lauf add column if not exists letzter timestamptz not null default now();
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 12000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  l := (p_stand->>'L')::int;
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+  end if;
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 60-heute));
+  update kf.spieler set stand=p_stand, zuletzt=now(), gebiete=gebiete+plus, uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  return json_build_object('ok',true);
+end $$;
+
+create or replace function public.kf_start(p_token text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); u uuid := gen_random_uuid();
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  insert into kf.lauf(id,spieler) values(u,i) on conflict(spieler) do update
+    set id=u, start=now(), letzter=now(), pulse=0, sek=0, kills=0, ungueltig=false;
+  return json_build_object('lauf',u);
+end $$;
+
+create or replace function public.kf_puls(p_token text, p_lauf uuid, p_sek int, p_kills int, p_n int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf; echt boolean;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select * into r from kf.lauf where id=p_lauf and spieler=i for update;
+  if r.id is null then return json_build_object('fehler','lauf'); end if;
+  if p_sek is null or p_kills is null or p_n is null or p_n < 1 or p_sek <= r.sek or p_kills < r.kills
+     or p_sek > extract(epoch from now()-r.start)+3 or p_kills-r.kills > 25*(p_sek-r.sek)+60 then
+    update kf.lauf set ungueltig=true where id=r.id;
+  else
+    echt := now()-r.letzter >= interval '9 seconds';
+    update kf.lauf set pulse=pulse+case when echt then 1 else 0 end, letzter=case when echt then now() else letzter end,
+      sek=p_sek, kills=p_kills where id=r.id;
+  end if;
+  return json_build_object('ok',true);
+end $$;
+
+create or replace function public.kf_ende(p_token text, p_lauf uuid, p_sek int, p_kills int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); r kf.lauf; a kf.spieler; neu boolean; platz int; wplatz int; k numeric; soll int; mo date := kf.montag(now());
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  delete from kf.lauf where id=p_lauf and spieler=i returning * into r;
+  if r.id is null or p_sek is null or p_kills is null or p_sek < 1 then return json_build_object('fehler','lauf'); end if;
+  select * into a from kf.spieler where id=i for update;
+  k := (kf.stufe(a.stand,'kas')+kf.stufe(a.stand,'schm')+kf.stufe(a.stand,'sch')+kf.stufe(a.stand,'held'))/4.0;
+  if kf.baukosten(a.stand) > 3000 + (8+3*a.gebiete)*extract(epoch from now()-a.erstellt) then
+    k := 1; if not a.uebernommen then perform kf.markieren(i,'burg'); end if; end if;
+  soll := floor((p_sek-1)/15);
+  if r.ungueltig or p_sek < r.sek or p_kills < r.kills or p_kills-r.kills > 25*(p_sek-r.sek)+60
+     or p_sek > extract(epoch from now()-r.start)+3 or p_sek > least(300, 230+25*ln(k)) or (soll >= 2 and r.pulse < 0.4*soll) then
+    perform kf.markieren(i,'rekord'); return json_build_object('fehler','lauf'); end if;
+  if p_sek > 190+22*ln(k) then perform kf.markieren(i,'hoch'); end if;
+  if r.pulse < 0.7*soll then perform kf.markieren(i,'luecken'); end if;
+  if p_sek > 60 and p_kills < 3*p_sek then perform kf.markieren(i,'wenigkills'); end if;
+  if p_sek > 60 and extract(epoch from now()-r.start) > 4*p_sek+300 then perform kf.markieren(i,'langsam'); end if;
+  update kf.spieler set rekord=p_sek, rekord_am=now() where id=i and rekord < p_sek; neu := found;
+  delete from kf.woche where montag < mo-56;
+  insert into kf.woche as w(spieler,montag,rekord) values(i,mo,p_sek)
+    on conflict(spieler,montag) do update set rekord=excluded.rekord, am=now() where w.rekord < excluded.rekord;
+  select 1+count(*) into platz from kf.spieler x, kf.spieler m where m.id=i and x.id<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.rekord_am<m.rekord_am));
+  select 1+count(*) into wplatz from kf.woche x, kf.woche m where m.spieler=i and m.montag=mo and x.montag=mo and x.spieler<>i
+    and (x.rekord>m.rekord or (x.rekord=m.rekord and x.am<m.am));
+  return json_build_object('neu',neu,'platz',platz,'woche',wplatz);
+end $$;
+notify pgrst, 'reload schema';

@@ -1,5 +1,5 @@
 /* ---------- Spielstand ---------- */
-var $=i=>document.getElementById(i),KEY='kronfeste1_'+KF.nick.toLowerCase(),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
+var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCase():'*gast'),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
 var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,know:{},hx:[0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
@@ -13,9 +13,9 @@ function sauber(o){
 try{const o=localStorage.getItem(KEY);if(o)S=sauber(JSON.parse(o))}catch(e){}
 /* Gespeichert wird doppelt: sofort im Browser und dauerhaft im privaten Speicher des Kontos */
 var CL={doc:null,ready:false,busy:false,dirty:false,st:'load'};
-function save(){if(!KF.nick)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}CL.dirty=true;push()}
+function save(){if(!KF.nick&&!KF.gast)return;let ok=true;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){ok=false}if(KF.gast)return status(ok?'gast':'off');CL.dirty=true;push()}
 var further=(a,b)=>{const sum=o=>Object.values(o||{}).reduce((x,y)=>x+(+y||0),0),k=s=>[s.L||1,sum(s.b),sum(s.hx),sum(s.st),s.gold||0],p=k(a),q=k(b);for(let i=0;i<5;i++)if(p[i]!==q[i])return p[i]>q[i];return false};
-function status(s){CL.st=s;const e=$('saved');if(e)e.textContent={load:'Spielstand wird geladen …',ok:'Spielstand gespeichert',busy:'Wird gespeichert …',off:'Dauerhaftes Speichern hier nicht möglich',err:'Speichern fehlgeschlagen, neuer Versuch folgt'}[s]}
+function status(s){CL.st=s;const e=$('saved');if(e)e.textContent={load:'Spielstand wird geladen …',ok:'Spielstand gespeichert',busy:'Wird gespeichert …',gast:'Gast, nur in diesem Browser gespeichert',off:'Dauerhaftes Speichern hier nicht möglich',err:'Speichern fehlgeschlagen, neuer Versuch folgt'}[s]}
 async function push(){
   if(!CL.ready||CL.busy||!CL.dirty)return;
   CL.busy=true;CL.dirty=false;status('busy');let ok=true;
@@ -491,9 +491,9 @@ function card(t,x,acts,pic){
 var shut=()=>{$('veil').hidden=true},M={main:1};
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
-  const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
+  const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick||KF.gast?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
   if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
-  else if(!S.seen&&KF.nick&&CL.ready){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
+  else if(!S.seen&&(KF.gast||KF.nick&&CL.ready)){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
 }
 function build(k){
   const b=BLD[k],l=S.b[k],c=cost(k),cap=capped(k),A=[];
@@ -571,7 +571,7 @@ function finish(){
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+up,[['Burg ausbauen',hub,M],['Nochmal angreifen',again]]);
   }else{
     const t=Math.floor(g.t),r=t>S.best;if(r)S.best=t;save();
-    card(r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,[['Zur Burg',hub,M],['Nochmal',again]]);
+    card(r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,[['Zur Burg',hub,M],['Nochmal',again]].concat(KF.gast?[['Konto anlegen',()=>{hub();shut();KF.konto()}]]:[]));
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
@@ -611,4 +611,4 @@ $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shu
 function icons(){$('wave').style.display=S.snd?'':'none';$('snd').setAttribute('aria-label',S.snd?'Ton aus':'Ton an')}
 $('pause').onclick=pause;$('snd').onclick=()=>{S.snd=!S.snd;save();icons()};$('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
 $('fight').onclick=()=>start('level');$('tomap').onclick=map;$('home').onclick=hub;$('tasks').onclick=tasks;$('land').addEventListener('click',e=>{const g=e.target.closest('[data-l]');if(g)place(+g.dataset.l)});$('siege').onclick=()=>start('endlos');
-addEventListener('resize',()=>{if(G)size()});size();icons();hub();status('load');cloud();requestAnimationFrame(frame);
+addEventListener('resize',()=>{if(G)size()});size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
