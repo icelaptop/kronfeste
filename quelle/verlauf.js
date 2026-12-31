@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.18.0','Freunde herausfordern',['Leg eine Zeit vor und schick deinem Freund den Link. Ihr kämpft mit derselben Burg, demselben Helden und derselben Regel.','Dein Freund kann sofort antreten, auch ohne Konto. In der Burg erfährst du, wie es ausgegangen ist.','Du findest die Duelle am Schild „Heute“ bei deiner Burg. Gewonnene Duelle stehen auf der Spielerkarte.']],
   ['1.17.1','Wochenprüfung aus dem Highscore',['Startest du die Wochenprüfung im Highscore, siehst du jetzt gleich das Spiel. Vorher blieb der Highscore davor liegen.']],
   ['1.17.0','Wochenprüfung',['Alle kämpfen mit derselben Burg und demselben Helden, jede Woche unter einer anderen Regel. Deine Ausbauten zählen nicht, nur dein Können.','Du hast bis Sonntag um Mitternacht beliebig viele Versuche. Wer gewinnt, trägt in der nächsten Woche eine Krone im Highscore.','Du findest sie im Highscore und am Schild „Heute“ bei deiner Burg.']],
   ['1.16.2','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],

@@ -2048,3 +2048,174 @@ create or replace function kf.aufraeumen() returns void language sql set search_
   delete from kf.spieler where zuletzt < now()-interval '24 months' $$;
 
 revoke all on function kf.wochenregel(date), kf.wochensieger(date), kf.pruefungsplatz(bigint,date), kf.sichern(), kf.einspielen(jsonb,text), kf.aufraeumen() from public, anon, authenticated;
+
+-- 1.18.0: Freunde herausfordern. Gleiche Burg, gleicher Held, gleiche Regel; der Link gilt sieben Tage
+alter table kf.spieler add column if not exists duellsiege int default 0;
+create table if not exists kf.duell(
+  id bigint generated always as identity primary key, code text not null unique, spieler bigint not null references kf.spieler on delete cascade,
+  ks text not null, held int not null, th int not null, erstellt timestamptz not null default now(), bis timestamptz not null default now()+interval '7 days', abgerechnet boolean not null default false);
+create index if not exists duell_spieler on kf.duell(spieler, erstellt desc);
+create index if not exists duell_bis on kf.duell(bis);
+-- nr 0 ist der Herausforderer. Gaeste haben keinen Spieler, nur einen Fingerabdruck ihrer zufaelligen Kennung
+create table if not exists kf.duellant(
+  id bigint generated always as identity primary key, duell bigint not null references kf.duell on delete cascade, spieler bigint references kf.spieler on delete cascade,
+  gast bytea, nr int not null, versuche int not null default 0, wert int, neben int not null default 0, am timestamptz not null default now(), gemeldet boolean not null default false,
+  unique(duell,nr), unique(duell,spieler), unique(duell,gast), check((spieler is null) <> (gast is null)));
+create index if not exists duellant_spieler on kf.duellant(spieler);
+create table if not exists kf.duelllauf(
+  id uuid primary key default gen_random_uuid(), duellant bigint not null unique references kf.duellant on delete cascade,
+  start timestamptz not null default now(), letzter timestamptz not null default now(), pulse int not null default 0, sek int not null default 0, kills int not null default 0, ungueltig boolean not null default false);
+alter table kf.duell enable row level security;
+alter table kf.duellant enable row level security;
+alter table kf.duelllauf enable row level security;
+revoke all on kf.duell, kf.duellant, kf.duelllauf from public, anon, authenticated;
+
+create or replace function kf.duellgast(p text) returns bytea language sql immutable set search_path='' as $$
+  select case when p ~ '^[0-9a-f]{32}$' then extensions.digest('duell'||p,'sha256') end $$;
+
+-- Neues Duell anlegen, braucht ein Konto
+create or replace function public.kf_duell(p_token text, p_regel text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); c text; d bigint; b bytea; z text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; r text := p_regel;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  perform 1 from kf.spieler where id=i for update;
+  if (select count(*) from kf.duell where spieler=i and erstellt > now()-interval '1 day') >= 10 then return json_build_object('fehler','zuviele'); end if;
+  if r = 'zufall' then r := (array['eil+zwil','nebel+wind','zwil+wind','eil+nebel','nebel+zwil','wind+eil'])[1+floor(random()*6)::int]; end if;
+  if r is null or r not in ('eil','nebel','zwil','wind','eil+zwil','nebel+wind','zwil+wind','eil+nebel','nebel+zwil','wind+eil') then return json_build_object('fehler','regel'); end if;
+  loop
+    b := extensions.gen_random_bytes(10); c := '';
+    for k in 0..9 loop c := c||substr(z,1+(get_byte(b,k)%32),1); end loop;
+    insert into kf.duell(code,spieler,ks,held,th) values(c,i,r,floor(random()*4)::int,floor(random()*8)::int) on conflict(code) do nothing returning id into d;
+    exit when d is not null;
+  end loop;
+  insert into kf.duellant(duell,spieler,nr) values(d,i,0);
+  return json_build_object('code',c);
+end $$;
+
+create or replace function public.kf_duellinfo(p_token text, p_gast text, p_code text) returns json
+language plpgsql stable security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); g bytea := kf.duellgast(p_gast); d kf.duell; s kf.spieler; h kf.duellant; m kf.duellant;
+begin
+  select * into d from kf.duell where code=upper(left(coalesce(p_code,''),20));
+  if d.id is null then return json_build_object('fehler','unbekannt'); end if;
+  if d.bis < now() then return json_build_object('fehler','vorbei'); end if;
+  select * into s from kf.spieler where id=d.spieler; select * into h from kf.duellant where duell=d.id and nr=0;
+  if i is not null then select * into m from kf.duellant where duell=d.id and spieler=i; elsif g is not null then select * into m from kf.duellant where duell=d.id and gast=g; end if;
+  return json_build_object('code',d.code,'nick',s.nick,'ks',string_to_array(d.ks,'+'),'held',d.held,'th',d.th,'wert',h.wert,'neben',h.neben,'bis',d.bis,'selbst',i is not null and i=d.spieler,
+    'versuche',coalesce(m.versuche,0),'mein',m.wert,'freunde',(select count(*) from kf.duellant where duell=d.id and nr>0));
+end $$;
+
+create or replace function public.kf_duellstart(p_token text, p_gast text, p_code text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); g bytea := case when kf.wer(p_token) is null then kf.duellgast(p_gast) end; d kf.duell; m kf.duellant; n int; u uuid := gen_random_uuid();
+begin
+  if p_token is not null and i is null then return json_build_object('fehler','sitzung'); end if;
+  if i is null and g is null then return json_build_object('fehler','gast'); end if;
+  select * into d from kf.duell where code=upper(left(coalesce(p_code,''),20)) for update;
+  if d.id is null then return json_build_object('fehler','unbekannt'); end if;
+  if d.bis < now() then return json_build_object('fehler','vorbei'); end if;
+  select max(nr) into n from kf.duellant where duell=d.id;
+  if i = d.spieler and n > 0 then return json_build_object('fehler','laeuft'); end if;
+  if i is distinct from d.spieler and (select wert from kf.duellant where duell=d.id and nr=0) is null then return json_build_object('fehler','offen'); end if;
+  if i is not null then select * into m from kf.duellant where duell=d.id and spieler=i; else select * into m from kf.duellant where duell=d.id and gast=g; end if;
+  if m.id is null then
+    if (select count(*) from kf.duellant where duell=d.id and nr>0) >= 20 then return json_build_object('fehler','voll'); end if;
+    if i is null then if kf.zu_oft('duellgast',30) then return json_build_object('fehler','oft'); end if; perform kf.merken('duellgast'); end if;
+    insert into kf.duellant(duell,spieler,gast,nr) values(d.id,i,g,n+1) returning * into m;
+  end if;
+  if m.versuche >= 3 then return json_build_object('fehler','versuche'); end if;
+  update kf.duellant set versuche=versuche+1 where id=m.id;
+  delete from kf.duelllauf where duellant=m.id; insert into kf.duelllauf(id,duellant) values(u,m.id);
+  return json_build_object('lauf',u,'versuch',m.versuche+1);
+end $$;
+
+create or replace function public.kf_duellpuls(p_lauf uuid, p_sek int, p_kills int, p_n int) returns json
+language plpgsql security definer set search_path='' as $$
+declare r kf.duelllauf; echt boolean;
+begin
+  select * into r from kf.duelllauf where id=p_lauf for update;
+  if r.id is null then return json_build_object('fehler','lauf'); end if;
+  if p_sek is null or p_kills is null or p_n is null or p_n < 1 or p_sek <= r.sek or p_kills < r.kills
+     or p_sek > extract(epoch from now()-r.start)+12 or p_kills-r.kills > 30*(p_sek-r.sek)+350 then
+    update kf.duelllauf set ungueltig=true where id=r.id;
+  else
+    echt := now()-r.letzter >= interval '9 seconds';
+    update kf.duelllauf set pulse=pulse+case when echt then 1 else 0 end, letzter=case when echt then now() else letzter end, sek=p_sek, kills=p_kills where id=r.id;
+  end if;
+  return json_build_object('ok',true);
+end $$;
+
+create or replace function public.kf_duellende(p_lauf uuid, p_sek int, p_kills int) returns json
+language plpgsql security definer set search_path='' as $$
+declare r kf.duelllauf; m kf.duellant; h kf.duellant; d kf.duell; soll int; neu boolean;
+begin
+  delete from kf.duelllauf where id=p_lauf returning * into r;
+  if r.id is null or p_sek is null or p_kills is null or p_sek < 1 then return json_build_object('fehler','lauf'); end if;
+  select * into m from kf.duellant where id=r.duellant for update; select * into d from kf.duell where id=m.duell;
+  if d.bis < now() then return json_build_object('fehler','vorbei'); end if;
+  soll := floor((p_sek-1)/15);
+  if r.ungueltig or p_sek < r.sek or p_kills < r.kills or p_kills-r.kills > 30*(p_sek-r.sek)+350 or p_sek > extract(epoch from now()-r.start)+12 or p_sek > 240 or (soll >= 2 and r.pulse < 0.4*soll) then
+    if m.spieler is not null then perform kf.markieren(m.spieler,'rekord'); end if; return json_build_object('fehler','lauf'); end if;
+  update kf.duellant set wert=p_sek, neben=p_kills, am=now(), gemeldet=false where id=m.id and (wert is null or p_sek > wert or (p_sek=wert and p_kills > neben)); neu := found;
+  select * into m from kf.duellant where id=m.id; select * into h from kf.duellant where duell=d.id and nr=0;
+  return json_build_object('neu',neu,'selbst',m.nr=0,'mein',m.wert,'rest',3-m.versuche,'nick',(select nick from kf.spieler where id=d.spieler),'gegner',h.wert,'vorn',m.nr>0 and (m.wert,m.neben) > (h.wert,h.neben));
+end $$;
+
+-- Eigene Duelle. Neue Ergebnisse von Freunden werden einmal als neu gemeldet
+create or replace function public.kf_duelle(p_token text, p_gesehen boolean default false) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); e json;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select json_build_object('liste',coalesce(json_agg(json_build_object('code',d.code,'selbst',d.spieler=i,'nick',s.nick,'ks',string_to_array(d.ks,'+'),'held',d.held,'th',d.th,'bis',d.bis,'offen',d.bis>now(),
+      'wert',h.wert,'mein',m.wert,'versuche',m.versuche,'vorn',m.nr>0 and (m.wert,m.neben) > (h.wert,h.neben),
+      'freunde',case when d.spieler=i then (select coalesce(json_agg(json_build_object('nick',f.nick,'nr',x.nr,'wert',x.wert,'vorn',(x.wert,x.neben)>(h.wert,h.neben),'neu',not x.gemeldet) order by x.wert desc nulls last, x.neben desc, x.nr),'[]'::json)
+        from kf.duellant x left join kf.spieler f on f.id=x.spieler where x.duell=d.id and x.nr>0 and x.wert is not null) else '[]'::json end) order by d.erstellt desc),'[]'::json)) into e
+    from (select d2.* from kf.duell d2 join kf.duellant m2 on m2.duell=d2.id and m2.spieler=i where d2.bis > now()-interval '7 days' order by d2.erstellt desc limit 30) d
+    join kf.spieler s on s.id=d.spieler join kf.duellant h on h.duell=d.id and h.nr=0 join kf.duellant m on m.duell=d.id and m.spieler=i;
+  if p_gesehen then update kf.duellant x set gemeldet=true from kf.duell d where d.id=x.duell and d.spieler=i and x.nr>0 and x.wert is not null and not x.gemeldet; end if;
+  return e;
+end $$;
+
+-- Nach Ablauf zaehlt jedes Duell zwischen zwei Konten einen Sieg. Gaeste zaehlen nicht, damit sich niemand Siege selbst schenkt
+create or replace function kf.duelle_abrechnen() returns void language plpgsql set search_path='' as $$
+declare d kf.duell;
+begin
+  for d in select * from kf.duell where bis < now() and not abgerechnet order by id limit 200 for update skip locked loop
+    update kf.spieler s set duellsiege=coalesce(duellsiege,0)+z.n from (
+      select case when (x.wert,x.neben) > (h.wert,h.neben) then x.spieler else h.spieler end sieger, count(*) n
+        from kf.duellant x join kf.duellant h on h.duell=x.duell and h.nr=0 where x.duell=d.id and x.nr>0 and x.spieler is not null and x.wert is not null and h.wert is not null group by 1) z where s.id=z.sieger;
+    update kf.duell set abgerechnet=true where id=d.id;
+  end loop;
+  delete from kf.duell where bis < now()-interval '7 days' and abgerechnet;
+end $$;
+
+create or replace function public.kf_karte(p_nick text) returns json
+language sql stable security definer set search_path='' as $$
+  select coalesce((select json_build_object('nick',s.nick,'rekord',s.rekord,'gebiete',s.gebiete,'sterne',s.sterne,
+      'b',(select json_object_agg(k, kf.stufe(s.stand,k)) from unnest(array['burg','kas','schm','sch','mine','held']) k),
+      'siege',(select count(*) from kf.wochenpruefung w where w.spieler=s.id and w.montag<kf.montag(now()) and w.wert is not null and kf.wochensieger(w.montag)=s.id),
+      'duelle',coalesce(s.duellsiege,0),
+      'turm',case when coalesce(s.stand->>'tu','') ~ '^[0-9]{1,5}$' then greatest(0,(s.stand->>'tu')::int-1) else 0 end,
+      'held',coalesce((select (h.nr-1)::int from jsonb_array_elements_text(case when jsonb_typeof(s.stand->'hx')='array' then s.stand->'hx' else '[]'::jsonb end) with ordinality h(x,nr)
+        where h.x ~ '^[0-9]{1,8}$' and h.x::int > 0 and h.nr <= 4 order by h.x::int desc, h.nr limit 1),-1))
+    from kf.spieler s where lower(s.nick)=lower(p_nick) and (s.rekord>0 or s.gebiete>0)), json_build_object('fehler','unbekannt')) $$;
+
+create or replace function kf.aufraeumen() returns void language sql set search_path='' as $$
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  delete from kf.sitzung where bis < now();
+  delete from kf.vw_sitzung where bis < now();
+  delete from kf.nachtrag where tag < kf.heute()-7;
+  delete from kf.meldung where am < now()-interval '6 months';
+  delete from kf.protokoll where zuletzt < now()-interval '30 days';
+  delete from kf.vw_protokoll where am < now()-interval '12 months';
+  delete from kf.wochenpruefung w where montag < kf.montag(now())-56 and spieler is distinct from kf.wochensieger(w.montag);
+  select kf.duelle_abrechnen();
+  delete from kf.geloescht where am < now()-interval '30 days';
+  insert into kf.geloescht(id) select id from kf.spieler where zuletzt < now()-interval '24 months' on conflict do nothing;
+  delete from kf.spieler where zuletzt < now()-interval '24 months' $$;
+
+revoke execute on function public.kf_duell(text,text), public.kf_duellinfo(text,text,text), public.kf_duellstart(text,text,text), public.kf_duellpuls(uuid,int,int,int), public.kf_duellende(uuid,int,int), public.kf_duelle(text,boolean) from public;
+grant execute on function public.kf_duell(text,text), public.kf_duellinfo(text,text,text), public.kf_duellstart(text,text,text), public.kf_duellpuls(uuid,int,int,int), public.kf_duellende(uuid,int,int), public.kf_duelle(text,boolean) to anon, authenticated;
+revoke all on function kf.duellgast(text), kf.duelle_abrechnen(), kf.aufraeumen() from public, anon, authenticated;

@@ -28,6 +28,13 @@
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
     tagHolen: () => rpc('tag', T()),
     tagStart: () => rpc('start', { ...T(), p_art: 'tag' }),
+    duell: (was, b) => rpc('duell' + was, { p_token: sess && sess.token || null, p_gast: KF.nick ? null : duellGast(), ...b }),
+    duellNeu: r => rpc('duell', { ...T(), p_regel: r }), duelle: g => rpc('duelle', { ...T(), p_gesehen: g }),
+    async duellEnde(g, t) {
+      await Promise.race([g.kette, new Promise(r => setTimeout(r, 4000))]);
+      for (let i = 0; i < 3; i++) { try { return await rpc('duellende', { p_lauf: g.tag.lauf, p_sek: t, p_kills: g.kills }); } catch (e) { await new Promise(r => setTimeout(r, 1500)); } }
+      return { fehler: 'netz' };
+    },
     pruefungHolen: () => rpc('pruefung', T()),
     pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
     async turm(weg, tag) {
@@ -47,12 +54,12 @@
         KF.offen.shift(); KF.merkeOffen();
       }
     },
-    begin(g) { if (!KF.nick) return; if (g.tag) { g.lauf = Promise.resolve(g.tag.lauf); g.puls = 0; g.kette = g.lauf; return; } g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
+    begin(g) { if (!KF.nick && !(g.tag && g.tag.duell)) return; if (g.tag) { g.lauf = Promise.resolve(g.tag.lauf); g.puls = 0; g.kette = g.lauf; return; } g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
     tick(g) {
       if (!g.lauf) return;
       const p = Math.floor(g.t / 15); if (p <= g.puls || g.over) return; g.puls = p;
       const b = { p_sek: Math.floor(g.t), p_kills: g.kills, p_n: g.n };
-      g.kette = g.kette.then(() => g.lauf).then(id => id && rpc('puls', { ...T(), p_lauf: id, ...b })).catch(() => {});
+      g.kette = g.kette.then(() => g.lauf).then(id => id && rpc(g.tag && g.tag.duell ? 'duellpuls' : 'puls', { ...(g.tag && g.tag.duell ? {} : T()), p_lauf: id, ...b })).catch(() => {});
     },
     async end(g, t) {
       if (KF.gast && g.tag) return 'Für die Rangliste brauchst du ein Konto.';
@@ -116,7 +123,7 @@
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn'], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
-        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : ''].filter(Boolean).join('. ');
+        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : '', d.duelle ? 'Gewonnene Duelle: ' + d.duelle : ''].filter(Boolean).join('. ');
       } catch (e) { D('skrang').textContent = MSG.netz; }
     }
   };
@@ -152,6 +159,7 @@
     if (sess) return;
     const GK = 'kronfeste_gast', GS = 'kronfeste1_*gast';
     KF.konto = () => { D('board').hidden = true; D('profil').hidden = true; D('hub').hidden = false; D('gast').textContent = 'Weiter als Gast'; D('uebern').hidden = false; D('login').hidden = false; tippen(); };
+    if (duellCode(false) && !KF.gast) { D('lduell').hidden = false; D('gast').className = 'main'; D('reg').className = ''; D('gast').textContent = 'Als Gast antreten'; }
     D('anlegen').onclick = KF.konto;
     D('gast').onclick = () => { D('login').hidden = true; if (KF.gast) return; KF.gast = true; try { localStorage.setItem(GK, '1'); } catch (e) {} hub(); };
     if (KF.gast) save(); else { D('login').hidden = false; tippen(); }

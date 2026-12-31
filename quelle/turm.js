@@ -116,7 +116,7 @@ async function tage(){
   card('Heute','Alle spielen unter denselben Bedingungen, deine Burg zählt hier nicht. Morgen gibt es neue Aufgaben.'+(sieger?' Gestern vorn: '+sieger+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[
     ['Turm des Tages',()=>turmStart(true),{main:1,sub:m.turm?'Dein Bestes: '+m.turm.wert+' Züge, Kraft '+num(m.turm.neben):'Besiege den Boss in möglichst wenigen Zügen'}],
     ['Tagesschlacht',()=>tagesschlacht(p),{main:1,off:v>=3,sub:HERO[p.hero].n+', '+p.n+'. '+(m.schlacht&&m.schlacht.wert?'Dein Bestes: '+m.schlacht.wert+' s. ':'')+(KF.nick?v>=3?'Heute schon 3-mal gespielt':'Noch '+(3-v)+' von 3 Versuchen':'')}],
-    ['Wochenprüfung',()=>pruefung(),{sub:'Gleiche Burg für alle, die ganze Woche lang'}],
+    ['Wochenprüfung',()=>pruefung(),{half:1,sub:'Gleiche Burg für alle'}],['Duelle',duelleZeigen,{half:1,sub:'Freunde herausfordern'}],
     ['Rangliste Turm',()=>{shut();KF.board('turm')},{half:1}],['Rangliste Schlacht',()=>{shut();KF.board('schlacht')},{half:1}],['Schließen',shut]]);
 }
 /* Wochenprüfung: gleiche Burg für alle, die Regel der Woche kommt vom Server */

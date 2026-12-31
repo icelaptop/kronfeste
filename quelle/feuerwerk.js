@@ -59,7 +59,7 @@ function drache(now){
 }
 var FWC=null;
 function hubFeuer(now){
-  const e=$('fwk');if($('hub').hidden||document.hidden||!$('board').hidden||!$('turm').hidden)return;
+  const e=$('fwk');if($('hub').hidden||document.hidden||!$('board').hidden||!$('turm').hidden||!$('duelle').hidden)return;
   const w=innerWidth,h=innerHeight;if(!FWC||e.width!==w||e.height!==h){e.width=w;e.height=h;FWC=e.getContext('2d')}
   FWC.clearRect(0,0,w,h);feuerwerk(FWC,now,w,h*.42,7,Math.min(w,h)*.21,1);knall(now);drache(now);
 }

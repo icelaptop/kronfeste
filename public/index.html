@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.17.1'; window.KF_MIN = '1.16.2';
+window.KF_VERSION = '1.18.0'; window.KF_MIN = '1.16.2';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -78,6 +78,13 @@ window.KF_CONFIG = {
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
     tagHolen: () => rpc('tag', T()),
     tagStart: () => rpc('start', { ...T(), p_art: 'tag' }),
+    duell: (was, b) => rpc('duell' + was, { p_token: sess && sess.token || null, p_gast: KF.nick ? null : duellGast(), ...b }),
+    duellNeu: r => rpc('duell', { ...T(), p_regel: r }), duelle: g => rpc('duelle', { ...T(), p_gesehen: g }),
+    async duellEnde(g, t) {
+      await Promise.race([g.kette, new Promise(r => setTimeout(r, 4000))]);
+      for (let i = 0; i < 3; i++) { try { return await rpc('duellende', { p_lauf: g.tag.lauf, p_sek: t, p_kills: g.kills }); } catch (e) { await new Promise(r => setTimeout(r, 1500)); } }
+      return { fehler: 'netz' };
+    },
     pruefungHolen: () => rpc('pruefung', T()),
     pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
     async turm(weg, tag) {
@@ -97,12 +104,12 @@ window.KF_CONFIG = {
         KF.offen.shift(); KF.merkeOffen();
       }
     },
-    begin(g) { if (!KF.nick) return; if (g.tag) { g.lauf = Promise.resolve(g.tag.lauf); g.puls = 0; g.kette = g.lauf; return; } g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
+    begin(g) { if (!KF.nick && !(g.tag && g.tag.duell)) return; if (g.tag) { g.lauf = Promise.resolve(g.tag.lauf); g.puls = 0; g.kette = g.lauf; return; } g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
     tick(g) {
       if (!g.lauf) return;
       const p = Math.floor(g.t / 15); if (p <= g.puls || g.over) return; g.puls = p;
       const b = { p_sek: Math.floor(g.t), p_kills: g.kills, p_n: g.n };
-      g.kette = g.kette.then(() => g.lauf).then(id => id && rpc('puls', { ...T(), p_lauf: id, ...b })).catch(() => {});
+      g.kette = g.kette.then(() => g.lauf).then(id => id && rpc(g.tag && g.tag.duell ? 'duellpuls' : 'puls', { ...(g.tag && g.tag.duell ? {} : T()), p_lauf: id, ...b })).catch(() => {});
     },
     async end(g, t) {
       if (KF.gast && g.tag) return 'Für die Rangliste brauchst du ein Konto.';
@@ -166,7 +173,7 @@ window.KF_CONFIG = {
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn'], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
-        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : ''].filter(Boolean).join('. ');
+        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : '', d.duelle ? 'Gewonnene Duelle: ' + d.duelle : ''].filter(Boolean).join('. ');
       } catch (e) { D('skrang').textContent = MSG.netz; }
     }
   };
@@ -202,6 +209,7 @@ window.KF_CONFIG = {
     if (sess) return;
     const GK = 'kronfeste_gast', GS = 'kronfeste1_*gast';
     KF.konto = () => { D('board').hidden = true; D('profil').hidden = true; D('hub').hidden = false; D('gast').textContent = 'Weiter als Gast'; D('uebern').hidden = false; D('login').hidden = false; tippen(); };
+    if (duellCode(false) && !KF.gast) { D('lduell').hidden = false; D('gast').className = 'main'; D('reg').className = ''; D('gast').textContent = 'Als Gast antreten'; }
     D('anlegen').onclick = KF.konto;
     D('gast').onclick = () => { D('login').hidden = true; if (KF.gast) return; KF.gast = true; try { localStorage.setItem(GK, '1'); } catch (e) {} hub(); };
     if (KF.gast) save(); else { D('login').hidden = false; tippen(); }
@@ -340,12 +348,13 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 <div id="login" hidden><form id="lform"><h2>Willkommen in der Kronfeste</h2><p>Mit Konto kommst du in den Highscore und spielst auf jedem Gerät weiter. Als Gast kannst du sofort loslegen.</p>
   <label>Nickname<input id="nick" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
   <label>Passwort (mindestens 8 Zeichen)<input id="pw" type="password" maxlength="72" autocomplete="current-password"></label>
-  <p id="uebern" hidden>Beim Registrieren wird dein Gast-Spielstand übernommen.</p><p id="lmsg" role="status"></p>
+  <p id="lduell" hidden>Ein Freund hat dich herausgefordert! Als Gast kannst du sofort antreten, mit Konto zählt dein Sieg auf der Spielerkarte.</p><p id="uebern" hidden>Beim Registrieren wird dein Gast-Spielstand übernommen.</p><p id="lmsg" role="status"></p>
   <button type="button" class="main" id="reg">Neu registrieren</button><button id="anm">Anmelden</button><button type="button" id="gast">Als Gast spielen</button><button type="button" class="link" id="vergessen">Passwort vergessen?</button><p><a href="recht.html">Impressum und Datenschutz</a></p></form><form id="rform" hidden><h2>Neues Passwort setzen</h2><label>Nickname<input id="rn" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label><label>Wiederherstellungscode<input id="rc" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="rp" type="password" maxlength="72" autocomplete="new-password"></label><p id="rmsg" role="status"></p><button class="main">Passwort setzen</button><button type="button" class="link" id="rback">Zurück</button></form></div>
 
 <div id="codebox" hidden><div><h2>Dein Wiederherstellungscode</h2><p>Heb ihn gut auf. Nur damit kommst du bei vergessenem Passwort wieder in dein Konto. Er wird nur jetzt angezeigt.</p><p id="codetxt"></p><button id="codecp">Kopieren</button><button class="main" id="codeok">Ich habe ihn notiert</button></div></div>
 
 <div id="turm" hidden><header><div><h2 id="tuti"></h2><p id="tuin" role="status"></p></div><button id="tuzu">Zur Burg</button></header><div id="raeume"></div><div id="tfuss"><img id="theld" alt="Dein Held"><b id="tkraft"></b><button id="tzur">Zurück</button><button id="tneu">Neu</button></div></div>
+<div id="duelle" hidden><header><div><h2>Duelle</h2></div><button id="dzu">Zur Burg</button></header><main><button id="dneu" class="main">Freund herausfordern</button><form id="dform"><label for="dcode">Du hast einen Link oder Code bekommen?</label><div><input id="dcode" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Hier einfügen"><button>Öffnen</button></div></form><div id="dliste"></div></main></div>
 <div id="verlauf" hidden><header><div><h2>Was ist neu?</h2></div><button id="vzu">Schließen</button></header><div id="vliste"></div></div>
 
 <div id="veil" hidden><div id="card" role="dialog" aria-live="polite"><img id="pic" alt="" hidden><h2 id="ti"></h2><p id="tx"></p><div id="acts"></div></div></div>
@@ -379,10 +388,12 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 @media(max-height:640px){.raum:not(.boss):not(.leer) img{inset:3px auto 3px 4px;width:44%;height:calc(100% - 6px)}.raum:not(.boss) b{left:auto;right:4px;bottom:calc(50% - 10px);transform:none;font-size:15px;padding:0 6px}}
 .tuer{position:relative;z-index:1;pointer-events:none;background:#8a5426;box-shadow:0 0 0 2px #3a1626}.tuer.auf{background:#ffe08a}.tuer.rechts{justify-self:end;align-self:center;width:9px;height:30px;margin-right:-9px;border-radius:2px}.tuer.oben,.tuer.unten{justify-self:center;width:30px;height:9px;border-radius:2px}.tuer.oben{align-self:start;margin-top:-9px}.tuer.unten{align-self:end;margin-bottom:-9px}.laeufer{position:absolute;left:0;top:0;z-index:3;width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 3px var(--gold);pointer-events:none}
 #tfuss{display:flex;gap:10px;align-items:center;padding:12px max(14px,calc(50vw - 200px)) 22px;background:#6e8238}#theld{width:52px;height:52px;border-radius:50%;box-shadow:0 0 0 3px var(--gold);flex:none}#tkraft{font-size:28px;line-height:1;color:#fff;background:var(--ink);border-radius:12px;padding:9px 12px;margin-right:auto}#tfuss button{padding:8px 11px;font-size:17px}
+#duelle{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}#duelle header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}#duelle header div{flex:1}#duelle h2{font-size:26px;line-height:1.05;margin:0}#duelle header button{background:var(--gold)}#duelle main{max-width:600px;margin:auto;padding:14px;display:grid;gap:12px}#dform{background:var(--paper);border-radius:14px;padding:12px 14px}#dform div{display:flex;gap:8px;margin-top:6px}#dform input{flex:1;min-width:0;font:inherit;padding:10px;border:2px solid #dcc29a;border-radius:11px;background:#fff;color:var(--ink)}#dliste{display:grid;gap:12px}#dliste section{background:var(--paper);border-radius:14px;padding:12px 14px;display:grid;gap:4px}#dliste small{font-size:14px;color:var(--wine)}#dliste h3{font:21px/1.1 "Lilita One",Nunito,sans-serif;margin:0 0 2px;overflow-wrap:anywhere}#dliste p{margin:0;overflow-wrap:anywhere}#dliste .vorn{font-weight:800;color:#3f6b4a}#dliste button{margin-top:6px}
 #verlauf{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}#verlauf header{position:sticky;top:0}#vliste{max-width:600px;margin:auto;padding:14px;display:grid;gap:12px}#vliste section{background:var(--paper);border-radius:14px;padding:14px 16px}#vliste small{font-size:14px;color:var(--wine)}#vliste h3{font:22px/1.1 "Lilita One",Nunito,sans-serif;margin:2px 0 6px}#vliste ul{margin:0;padding-left:20px}#vliste li{margin-bottom:4px}
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.18.0','Freunde herausfordern',['Leg eine Zeit vor und schick deinem Freund den Link. Ihr kämpft mit derselben Burg, demselben Helden und derselben Regel.','Dein Freund kann sofort antreten, auch ohne Konto. In der Burg erfährst du, wie es ausgegangen ist.','Du findest die Duelle am Schild „Heute“ bei deiner Burg. Gewonnene Duelle stehen auf der Spielerkarte.']],
   ['1.17.1','Wochenprüfung aus dem Highscore',['Startest du die Wochenprüfung im Highscore, siehst du jetzt gleich das Spiel. Vorher blieb der Highscore davor liegen.']],
   ['1.17.0','Wochenprüfung',['Alle kämpfen mit derselben Burg und demselben Helden, jede Woche unter einer anderen Regel. Deine Ausbauten zählen nicht, nur dein Können.','Du hast bis Sonntag um Mitternacht beliebig viele Versuche. Wer gewinnt, trägt in der nächsten Woche eine Krone im Highscore.','Du findest sie im Highscore und am Schild „Heute“ bei deiner Burg.']],
   ['1.16.2','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
@@ -485,7 +496,7 @@ function drache(now){
 }
 var FWC=null;
 function hubFeuer(now){
-  const e=$('fwk');if($('hub').hidden||document.hidden||!$('board').hidden||!$('turm').hidden)return;
+  const e=$('fwk');if($('hub').hidden||document.hidden||!$('board').hidden||!$('turm').hidden||!$('duelle').hidden)return;
   const w=innerWidth,h=innerHeight;if(!FWC||e.width!==w||e.height!==h){e.width=w;e.height=h;FWC=e.getContext('2d')}
   FWC.clearRect(0,0,w,h);feuerwerk(FWC,now,w,h*.42,7,Math.min(w,h)*.21,1);knall(now);drache(now);
 }
@@ -607,7 +618,7 @@ async function tage(){
   card('Heute','Alle spielen unter denselben Bedingungen, deine Burg zählt hier nicht. Morgen gibt es neue Aufgaben.'+(sieger?' Gestern vorn: '+sieger+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[
     ['Turm des Tages',()=>turmStart(true),{main:1,sub:m.turm?'Dein Bestes: '+m.turm.wert+' Züge, Kraft '+num(m.turm.neben):'Besiege den Boss in möglichst wenigen Zügen'}],
     ['Tagesschlacht',()=>tagesschlacht(p),{main:1,off:v>=3,sub:HERO[p.hero].n+', '+p.n+'. '+(m.schlacht&&m.schlacht.wert?'Dein Bestes: '+m.schlacht.wert+' s. ':'')+(KF.nick?v>=3?'Heute schon 3-mal gespielt':'Noch '+(3-v)+' von 3 Versuchen':'')}],
-    ['Wochenprüfung',()=>pruefung(),{sub:'Gleiche Burg für alle, die ganze Woche lang'}],
+    ['Wochenprüfung',()=>pruefung(),{half:1,sub:'Gleiche Burg für alle'}],['Duelle',duelleZeigen,{half:1,sub:'Freunde herausfordern'}],
     ['Rangliste Turm',()=>{shut();KF.board('turm')},{half:1}],['Rangliste Schlacht',()=>{shut();KF.board('schlacht')},{half:1}],['Schließen',shut]]);
 }
 /* Wochenprüfung: gleiche Burg für alle, die Regel der Woche kommt vom Server */
@@ -631,6 +642,84 @@ async function tagesschlacht(p){
   if(KF.nick){card('Tagesschlacht','Wird vorbereitet …',[]);let d;try{d=await KF.tagStart()}catch(e){d=null}
     if(!d||d.fehler){card('Tagesschlacht',d&&d.fehler==='versuche'?'Du hast deine drei Versuche für heute schon gespielt. Morgen geht es weiter.':'Keine Verbindung zum Server. Bitte versuch es später nochmal.',[['Schließen',shut,M]]);return}l=d.lauf}
   start('endlos',0,{b:TB,...p,lauf:l});
+}
+/* Freunde herausfordern: Beide kämpfen mit gleicher Burg, gleichem Helden und gleicher Regel. Der Link gilt sieben Tage */
+var DK='kronfeste_duell',DZEIT=0,DPLAN=null;
+/* Ein geöffneter Link wird gemerkt, bis der Spieler angemeldet ist oder als Gast spielt */
+(()=>{const m=/^#duell=([A-Za-z0-9]{10})$/.exec(location.hash);if(!m)return;history.replaceState(null,'',location.pathname);try{localStorage.setItem(DK,m[1].toUpperCase())}catch(e){DPLAN=m[1].toUpperCase()}})();
+addEventListener('hashchange',()=>{const m=/^#duell=([A-Za-z0-9]{10})$/.exec(location.hash);if(!m)return;history.replaceState(null,'',location.pathname);if(mode==='hub'&&(KF.nick||KF.gast)){alleZu();duellZeigen(m[1].toUpperCase())}else try{localStorage.setItem(DK,m[1].toUpperCase())}catch(e){}});
+function duellCode(nimm){let c=DPLAN;try{c=localStorage.getItem(DK)||c;if(nimm)localStorage.removeItem(DK)}catch(e){}if(nimm)DPLAN=null;return/^[A-Z0-9]{10}$/.test(c||'')?c:''}
+function duellGast(){let g='';try{g=localStorage.getItem('kronfeste_duellgast')||'';if(!/^[0-9a-f]{32}$/.test(g)){g=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('kronfeste_duellgast',g)}}catch(e){}return g}
+function alleZu(){for(const i of ['board','skarte','profil','verlauf','duelle','map','turm'])$(i).hidden=true;if(mode==='hub')$('hub').hidden=false;shut()}
+var DF={unbekannt:'Dieses Duell gibt es nicht. Prüf bitte den Link oder den Code.',vorbei:'Dieses Duell ist schon abgelaufen.',voll:'Bei diesem Duell sind schon 20 Freunde dabei.',versuche:'Du hast deine drei Versuche schon gespielt.',laeuft:'Ein Freund hat schon gespielt, deine Zeit steht jetzt fest.',offen:'Die erste Zeit steht noch nicht fest. Versuch es etwas später.',zuviele:'Du kannst höchstens zehn Duelle am Tag starten.',oft:'Gerade wird sehr viel gespielt. Bitte versuch es später.'},
+  duellFehler=(d,t='Duell')=>card(t,d&&DF[d.fehler]||'Dafür brauchst du eine Verbindung zum Server.',[['Schließen',shut,M]]),
+  duellPlan=d=>({...wochenPlan({ks:d.ks,held:d.held,th:d.th}),woche:null,b:TB,duell:d.code,gegen:d.selbst?null:{nick:d.nick,wert:d.wert}}),
+  tageBis=b=>{const h=Math.max(1,Math.ceil((new Date(b)-Date.now())/36e5));return h>=48?Math.floor(h/24)+' Tage':h>24?'1 Tag':h===1?'1 Stunde':h+' Stunden'};
+/* Einladung ansehen, danach direkt losspielen */
+async function duellZeigen(code){
+  card('Duell','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.duell('info',{p_code:code})}catch(e){d=null}
+  if($('ti').textContent!=='Duell'||$('veil').hidden)return;if(!d||d.fehler)return duellFehler(d);
+  const p=duellPlan(d),rest=3-d.versuche,neu=!S.tut&&S.L===1&&!S.best;
+  if(d.selbst)return card('Dein Duell',p.n+' mit '+HERO[p.hero].n+'. '+(d.wert?'Deine Zeit: '+d.wert+' s. ':'')+(d.freunde?'Schon '+(d.freunde===1?'ein Freund':d.freunde+' Freunde')+' dabei.':'Noch hat kein Freund gespielt.'),[...(d.wert?[['Link teilen',()=>duellTeilen(d),M]]:[]),...(rest>0&&!d.freunde?[[d.wert?'Zeit verbessern':'Losspielen',()=>duellLos(p),{main:!d.wert,sub:'Noch '+rest+' von 3 Versuchen'}]]:[]),['Schließen',shut]]);
+  if(!d.wert)return duellFehler({fehler:'offen'});
+  card(d.nick+' fordert dich heraus',d.wert+' Sekunden in der Belagerung. Schlägst du das? '+p.n+': '+p.d+'. Ihr kämpft beide mit '+HERO[p.hero].n+' und derselben Burg.'+(neu?' Wisch nach links und rechts: Links brechen Fässer für bessere Bögen, rechts bekommst du Soldaten.':'')+(d.mein?' Dein Bestes: '+d.mein+' s.':'')+' Das Duell läuft noch '+tageBis(d.bis)+'.',
+    [['Annehmen',()=>duellLos(p),{main:1,off:rest<1,sub:rest<1?'Alle Versuche gespielt':'Noch '+rest+' von 3 Versuchen'}],['Später',shut]]);
+}
+async function duellLos(p){
+  if(KF.muss)return start('endlos');audio();card('Duell','Wird vorbereitet …',[]);let d;try{d=await KF.duell('start',{p_code:p.duell})}catch(e){d=null}
+  if(!d||!d.lauf)return duellFehler(d);start('endlos',0,{...p,lauf:d.lauf});
+}
+/* Neues Duell: Regel wählen, vorspielen, Link teilen */
+function duellNeu(){
+  if(!KF.nick)return card('Freund herausfordern','Dafür brauchst du ein Konto, damit dein Freund weiß, wer ihn herausfordert. Herausforderungen annehmen kannst du auch als Gast.',[['Konto anlegen',()=>{heim();KF.konto()},M],['Schließen',shut]]);
+  const los=async r=>{card('Duell','Wird angelegt …',[]);let d;try{d=await KF.duellNeu(r)}catch(e){d=null}if(!d||!d.code)return duellFehler(d);duellZeigen(d.code)};
+  card('Freund herausfordern','Wähl eine Regel und leg eine Zeit vor. Danach schickst du deinem Freund den Link. Ihr kämpft mit derselben Burg, deine Ausbauten zählen nicht.',
+    [...['eil','nebel','zwil','wind'].map(k=>{const r=REGEL.find(x=>x.k===k);return[r.n,()=>los(k),{half:1,sub:r.d}]}),['Überrasch mich',()=>los('zufall'),{sub:'Zwei Regeln auf einmal'}],['Schließen',shut]]);
+}
+var duellText=d=>'Ich habe in Kronfeste '+d.wert+' Sekunden geschafft. Schlägst du mich?\n'+'https://'+ADR+'/#duell='+d.code;
+async function duellTeilen(d){
+  const text=duellText(d),nach=t=>{if($('ti').textContent==='Dein Duell'||$('ti').textContent==='Link teilen')$('tx').textContent=t};
+  if(navigator.share)try{return await navigator.share({text})}catch(e){if(e.name==='AbortError')return}
+  try{await navigator.clipboard.writeText(text);nach('Der Link ist kopiert. Füge ihn jetzt in eine Nachricht an deinen Freund ein.')}catch(e){nach('Schick deinem Freund diesen Link: https://'+ADR+'/#duell='+d.code)}
+}
+/* Ergebnis nach dem Kampf */
+function duellEnde(g,t,c,up){
+  const p=g.tag;card('Duell vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up+' Ergebnis wird übertragen …',[['Zur Burg',hub,M]]);
+  const tx=$('tx').textContent;KF.duellEnde(g,t).then(d=>{
+    if($('tx').textContent!==tx||$('veil').hidden)return;const kopf=t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up+' ',nochmal=d.rest>0?[['Nochmal versuchen',()=>{heim();duellLos(p)},{sub:'Noch '+d.rest+' von 3 Versuchen',main:!d.selbst&&!d.vorn}]]:[];
+    if(d.fehler)return card('Duell vorbei',kopf+(d.fehler==='netz'?'Keine Verbindung, das Ergebnis wurde nicht übertragen.':d.fehler==='vorbei'?'Das Duell ist inzwischen abgelaufen.':'Das Ergebnis wurde nicht gewertet.'),[['Zur Burg',hub,M]]);
+    if(d.selbst)return card('Dein Duell',kopf+(d.neu?'':'Deine beste Zeit bleibt '+d.mein+' s. ')+'Jetzt ist dein Freund dran!',[['Link teilen',()=>duellTeilen({wert:d.mein,code:p.duell}),M],...nochmal,['Zur Burg',hub]]);
+    card(d.vorn?'Du bist vorn!':'Noch nicht geschlagen',kopf+(d.vorn?'Damit schlägst du '+d.nick+' ('+d.gegner+' s).':d.nick+' liegt mit '+d.gegner+' s vorn.'+(d.mein>t?' Dein Bestes: '+d.mein+' s.':'')),[...nochmal,...(KF.nick?[['Selbst jemanden herausfordern',()=>{heim();duellNeu()}]]:[['Konto anlegen',()=>{heim();KF.konto()}]]),['Zur Burg',hub]]);
+  });
+}
+/* Übersicht: eigene und angenommene Duelle */
+async function duelleZeigen(){
+  alleZu();const L=$('dliste');L.textContent='Wird geladen …';$('duelle').hidden=false;$('hub').hidden=true;$('dneu').hidden=!KF.nick;
+  if(!KF.nick){L.textContent='Mit einem Konto siehst du hier alle deine Duelle. Herausforderungen annehmen kannst du auch als Gast.';return}
+  let d;try{d=await KF.duelle(true)}catch(e){d=null}if(!d||!d.liste){L.textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  L.textContent='';if(!d.liste.length)L.textContent='Noch keine Duelle. Fordere einen Freund heraus!';
+  for(const x of d.liste){
+    const s=document.createElement('section'),h=document.createElement('h3'),k=document.createElement('small'),p=wochenPlan({ks:x.ks,held:x.held,th:x.th}),z=(t,c)=>{const e=document.createElement('p');e.textContent=t;if(c)e.className=c;s.append(e)},b=(t,f,m)=>{const e=document.createElement('button');e.textContent=t;if(m)e.className='main';e.onclick=f;s.append(e)};
+    k.textContent=p.n+' mit '+HERO[p.hero].n+', '+(x.offen?'läuft noch '+tageBis(x.bis):'beendet');h.textContent=x.selbst?'Dein Duell':x.nick+' gegen dich';s.append(k,h);
+    if(x.selbst){z(x.wert?'Deine Zeit: '+x.wert+' s':'Du hast noch keine Zeit vorgelegt.');for(const f of x.freunde)z((f.nick||'Gast '+f.nr)+': '+f.wert+' s, '+(f.vorn?'hat dich geschlagen':'du liegst vorn'),f.vorn?'':'vorn');if(x.wert&&!x.freunde.length)z(x.offen?'Noch hat kein Freund gespielt.':'Es hat niemand gespielt.')}
+    else{z(x.nick+': '+x.wert+' s');z(x.mein?'Du: '+x.mein+' s, '+(x.vorn?'du liegst vorn':x.nick+' liegt vorn'):'Du hast noch nicht gespielt.',x.vorn?'vorn':'')}
+    if(x.offen){if(x.selbst&&x.wert)b('Link teilen',()=>duellTeilen(x).then(()=>{}),1);if(x.selbst?!x.freunde.length&&x.versuche<3:x.versuche<3)b(x.selbst&&x.wert?'Zeit verbessern':'Spielen',()=>{duelleWeg();duellZeigen(x.code)})}
+    L.append(s);
+  }
+}
+function duelleWeg(){$('duelle').hidden=true;$('hub').hidden=false}
+/* Beim Besuch in der Burg: neue Ergebnisse von Freunden melden, höchstens alle zwei Minuten nachsehen */
+async function duellNeues(){
+  if(!KF.nick||Date.now()-DZEIT<12e4)return;DZEIT=Date.now();let d;try{d=await KF.duelle(false)}catch(e){return}if(!d||!d.liste)return;
+  const n=[];for(const x of d.liste)if(x.selbst)for(const f of x.freunde)if(f.neu)n.push((f.nick||'Ein Gast')+' hat '+f.wert+' s geschafft, '+(f.vorn?'das schlägt deine '+x.wert+' s.':'du liegst mit '+x.wert+' s vorn.'));
+  if(!n.length||mode!=='hub'||$('hub').hidden||!$('veil').hidden){if(n.length)DZEIT=0;return}
+  KF.duelle(true).catch(()=>{});card('Neues von deinen Duellen',n.slice(0,3).join(' ')+(n.length>3?' Und '+(n.length-3)+' weitere.':''),[['Duelle ansehen',duelleZeigen,M],['Schließen',shut]]);
+}
+function duellHub(){const c=duellCode(true);if(c){duellZeigen(c);return true}return false}
+function duelleStart(){
+  $('dzu').onclick=duelleWeg;$('dneu').onclick=()=>{duelleWeg();duellNeu()};
+  $('dform').onsubmit=e=>{e.preventDefault();const m=/([A-Za-z0-9]{10})\s*$/.exec($('dcode').value.trim());if(!m){$('dcode').setCustomValidity('Bitte den Link oder den Code mit 10 Zeichen einfügen.');$('dcode').reportValidity();return}$('dcode').value='';duelleWeg();duellZeigen(m[1].toUpperCase())};
+  $('dcode').oninput=()=>$('dcode').setCustomValidity('');$('duelle').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')duelleWeg()});
 }
 /* ---------- Spielstand ---------- */
 var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCase():'*gast'),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
@@ -664,7 +753,7 @@ async function pull(){
       if(!(n.metadata&&n.metadata.fromCache)){
         const d=n.exists?sauber(n.data()):null;CL.ready=true;
         if(d&&further(d,S)){S={...S,...d,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};if(mode==='hub'&&!$('hub').hidden)hub();else save()}
-        else{if(d)S.best=Math.max(S.best,d.best||0);save();if(!S.seen&&mode==='hub'&&!$('hub').hidden)hub()}
+        else{if(d)S.best=Math.max(S.best,d.best||0);save();if((!S.seen||duellCode(false))&&mode==='hub'&&!$('hub').hidden)hub()}
         return;
       }
     }catch(e){}
@@ -1375,8 +1464,9 @@ function nochmalLernen(){S.tip=0;WDH=true;shut();start('level',1)}
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
   const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick||KF.gast?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
-  if(HINW)hinweis(0);
+  if(HINW)hinweis(0);duellNeues();
   if(KF.nick&&KF.nachricht)card('Nachricht der Spielleitung',KF.nachricht,[['Verstanden',()=>{KF.gelesen();shut()},M]]);
+  else if((KF.gast||KF.nick)&&duellCode(false)&&(KF.gast||CL.ready)&&duellHub());
   else if((KF.gast||KF.nick)&&neuigkeit());
   else if((KF.gast||KF.nick)&&!STILL&&(neujahr()||ausbauHinweis()||tippZeigen()));
   else if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
@@ -1430,7 +1520,7 @@ function place(l){
 }
 function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','verlauf','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
@@ -1499,7 +1589,8 @@ function finish(){
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+(h?' Am meisten hilft dir jetzt '+{kas:'die Kaserne',schm:'die Schmiede',sch:'der Schießstand',burg:'eine größere Burg'}[h]+'.':S.L>1?' Mehr Gold bekommst du auch, wenn du ein erobertes Gebiet wiederholst.':'')+up,h?[[BLD[h].n+' ausbauen',()=>{heim();build(h)},M],['Nochmal angreifen',again],['Zur Burg',hub]]:[['Zur Burg',hub,M],['Nochmal angreifen',again]]);
   }else{
     const t=Math.floor(g.t),r=!g.tag&&t>S.best;if(r)S.best=t;save();
-    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{heim();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
+    if(g.tag&&g.tag.duell)return duellEnde(g,t,c,up);
+    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{heim();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Freund herausfordern',()=>{heim();duellNeu()}],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
@@ -1511,7 +1602,7 @@ function uhr(){
 }
 function hud(){
   uhr();
-  const a=G.mode==='level'?area(G.L):(G.tag?G.tag.woche?'Wochenprüfung ':'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
+  const a=G.mode==='level'?area(G.L):(G.tag?G.tag.duell?'Duell ':G.tag.woche?'Wochenprüfung ':'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
   const r=G.tag||(G.mode==='level'?regel(G.L):null);$('regel').hidden=!r;$('battle').classList.toggle('mitregel',!!r);if(r)$('regel').textContent=(r.z>1?'':'Sonderregel ')+r.n;
   if(a+b!==hudT){hudT=a+b;$('lv').textContent=a;$('st').textContent=b}
   $('fill').style.width=(G.mode==='level'?(f?clamp(f.hp/f.max,0,1):clamp(G.t/BOSS[2],0,1)):(G.t%18)/18)*100+'%';
@@ -1547,7 +1638,7 @@ for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&
 cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pageshow',e=>{if(e.persisted)VERL=true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
-function extra(t){if(S.L<6&&t==='tag')return pruefung();if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
+function extra(t){if(S.L<6&&t==='tag')return card('Heute','Turm des Tages und Tagesschlacht öffnen sich, sobald du 5 Gebiete erobert hast. Das hier geht schon jetzt:',[['Wochenprüfung',()=>pruefung(),{main:1,sub:'Gleiche Burg für alle, die ganze Woche lang'}],['Duelle',duelleZeigen,{sub:'Fordere deine Freunde heraus'}],['Schließen',shut]]);if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
 $('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}
@@ -1555,7 +1646,7 @@ $('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio
 for(const t of ['pointerup','click'])addEventListener(t,()=>{if(!AC||AC.state!=='running')audio()},true);
 $('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
 $('fight').onclick=()=>start('level');$('tomap').onclick=map;$('home').onclick=hub;$('tasks').onclick=tasks;$('land').addEventListener('click',e=>{const g=e.target.closest('[data-l]');if(g)place(+g.dataset.l)});$('siege').onclick=()=>start('endlos');
-addEventListener('resize',()=>{if(G)size()});size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
+addEventListener('resize',()=>{if(G)size()});duelleStart();size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
 </script>
 </body>
 </html>
