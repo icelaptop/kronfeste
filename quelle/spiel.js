@@ -482,7 +482,7 @@ var barrel=barrelNeu();
 
 /* Browser werfen gezeichnete Bilder bei Speichermangel oder nach langer Pause weg, dann wären Figuren und Fässer unsichtbar.
    Deshalb vor jeder Schlacht, nach jeder Rückkehr und bei gemeldetem Verlust alles neu zeichnen */
-function frisch(){barrel=barrelNeu();guard=guardNeu();heroS=heroSNeu();CACHE={};BILDER={};VERL=false}
+function frisch(){barrel=barrelNeu();guard=guardNeu();heroS=heroSNeu();CACHE={};BILDER={};BANNER=null;VERL=false}
 /* ---------- Bild ---------- */
 var cv=$('cv'),c=cv.getContext('2d'),W=0,H=0,hw=0,hy=0,by=0,bg=null;
 function s(z){return 1/(1+z/30)}

@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.13.0','Neujahrsflieger',['Bis zum 2. Jänner zieht über der Burg ein Flugzeug seine Runden, mit einem Gruß im Schlepptau.']],
   ['1.12.1','Unsichtbare Figuren behoben',['Nach einer längeren Pause konnten Fässer, Soldaten und Gegner unsichtbar sein. Das ist behoben, danke für die Meldung!']],
   ['1.12.0','Silvester auf der Kronfeste',['Vom 31. Dezember bis zum 2. Jänner steigt über Burg und Schlachtfeld ein Feuerwerk auf. In den Einstellungen und in der Pause kannst du es an diesen Tagen abschalten.']],
   ['1.11.0','Heldenturm leichter zu verstehen',['Im Heldenturm zeigen Türen, wohin du gehen kannst, und dein Held läuft sichtbar zum nächsten Raum.','Konto löschen fragt jetzt zweimal nach, damit nichts aus Versehen verloren geht.']],

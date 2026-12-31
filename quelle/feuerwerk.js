@@ -28,9 +28,31 @@ function neujahr(){
   const d=new Date(),j=d.getFullYear();if(d.getMonth()!==0||d.getDate()>2||S.nj===j||!S.seen)return false;S.nj=j;save();
   card('Prosit Neujahr '+j+'!','Ein gutes neues Jahr, viel Glück und starke Mauern. Schön, dass du die Kronfeste verteidigst.',[['Danke, gleichfalls',shut,M]]);return true;
 }
+/* Flugzeug mit Schleppbanner. Es fliegt vor der Burg vorbei, damit der ganze Text lesbar ist */
+var BANNER=null,FLUG0=0;
+if(document.fonts)document.fonts.load('38px "Lilita One"').then(()=>{BANNER=null},()=>{});
+function bannerBild(){return BANNER=BANNER||mk(480,76,q=>{
+  pa(q,'M6 8H474L452 38L474 68H6Z','#fff4e0');pa(q,'M6 8H474L467 17H6ZM6 59H467L474 68H6Z','#a32a4c');
+  q.font='38px "Lilita One",Nunito,sans-serif';q.textAlign='center';q.textBaseline='middle';q.fillStyle='#3a1626';q.fillText('Frohes Neues Jahr!',230,40);
+})}
+function flugzeug(now){
+  const e=$('flug'),d=Math.min(devicePixelRatio||1,2),w=innerWidth,h=96,B=240,L=B+34+62;
+  if(e.width!==Math.round(w*d)||e.height!==h*d){e.width=Math.round(w*d);e.height=h*d}
+  const q=e.getContext('2d');q.setTransform(d,0,0,d,0,0);q.clearRect(0,0,w,h);
+  if(!FLUG0||now-FLUG0<0)FLUG0=now-1;const dauer=(w+L)/62,t=(now-FLUG0)%(dauer+9);if(t>dauer)return;
+  const x=t*62,wo=(p)=>48+Math.sin(now*1.3)*4+Math.sin(p*.035-now*4.2)*3.2,y=wo(0),b=bannerBild(),x0=x-62-34-B;
+  for(let i=0;i<B;i+=3)q.drawImage(b,i*2,0,6,76,B+x0-B+i,wo(B-i+40)-19,3.4,38);
+  q.strokeStyle='#fff4e0';q.lineWidth=1.3;q.beginPath();q.moveTo(x0+B-11,wo(50)-1);q.lineTo(x-58,y+1);q.stroke();
+  q.save();q.translate(x-62,y-20);q.rotate(Math.sin(now*1.3+1)*.04);q.lineJoin=q.lineCap='round';
+  pa(q,'M2 6L15 8L20 20L4 20Z','#7c1f3c');pa(q,'M3 17Q28 9 50 13Q60 15 60 21Q58 29 44 30Q20 30 3 22Z','#d83a4c');pa(q,'M3 20Q30 25 60 21Q58 29 44 30Q20 30 3 22Z','#a32a4c');
+  pa(q,'M26 6H50L47 11H23Z','#ffc23d');pa(q,'M29 11L27 24M45 11L43 24',null,'#5a3426',1.8);pa(q,'M22 23H49L45 29H18Z','#ffc23d');pa(q,'M18 29H45L46.500 26.500H20Z','#d9921f');
+  el(q,34,13,4,4.500,'#f0bd96');pa(q,'M30 12Q30 7.500 34.500 7.800Q38.500 8.500 38 12Z','#5a3426');el(q,36.500,12.600,1.700,1.700,'#bfeaff');
+  pa(q,'M40 30L38 36M46 29L49 36',null,'#5a3426',2);el(q,38,37,3.200,3.200,'#3a1626');el(q,49.500,37,3.200,3.200,'#3a1626');el(q,60,21,2.600,3,'#ffc23d');
+  q.globalAlpha=.55;const r=10*Math.abs(Math.cos(now*31))+2;pa(q,`M61.500 ${21-r}V${21+r}`,null,'#fff4e0',2.600);q.restore();
+}
 var FWC=null;
 function hubFeuer(now){
   const e=$('fwk');if($('hub').hidden||document.hidden||!$('board').hidden||!$('turm').hidden)return;
   const w=innerWidth,h=innerHeight;if(!FWC||e.width!==w||e.height!==h){e.width=w;e.height=h;FWC=e.getContext('2d')}
-  FWC.clearRect(0,0,w,h);feuerwerk(FWC,now,w,h*.42,7,Math.min(w,h)*.21,1);knall(now);
+  FWC.clearRect(0,0,w,h);feuerwerk(FWC,now,w,h*.42,7,Math.min(w,h)*.21,1);knall(now);flugzeug(now);
 }
