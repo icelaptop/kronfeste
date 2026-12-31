@@ -84,15 +84,31 @@
         let L = (await rpc('rangliste', { ...T(), p_art: art })).liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
         for (const p of L) {
           const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
-          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); td.textContent = v; if (v === p.nick && v.length > 11) td.className = 'lang'; tr.append(td); }
+          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); } else td.textContent = v; tr.append(td); }
           D('rows').append(tr);
         }
         D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Turm des Tages, wenigste Züge zuerst' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
+    },
+    /* Spielerkarte: öffentliche Werte eines Spielers neben den eigenen, der bessere ist golden */
+    async karte(nick, ich) {
+      D('skname').textContent = nick; D('skrang').textContent = 'Wird geladen …'; D('skbild').style.visibility = 'hidden'; D('sktab').textContent = ''; D('skheld').textContent = ''; D('skarte').hidden = false; D('skzu').focus();
+      try {
+        const d = await rpc('karte', { p_nick: nick }); if (D('skname').textContent !== nick) return; if (d.fehler) { D('skrang').textContent = 'Dieser Spieler ist nicht mehr dabei.'; return; }
+        const p = d.gebiete + d.sterne, n = stufe(p); D('skbild').src = portrait(n); D('skbild').alt = 'Porträt: ' + RANK[n][1]; D('skbild').style.visibility = ''; D('skrang').textContent = RANK[n][1] + ', ' + num(p) + ' Ruhm';
+        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1]]);
+        const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
+        if (!ich) zeile([[''], [nick, 'wn'], ['Du']], 'th');
+        for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
+        D('skheld').textContent = d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '';
+      } catch (e) { D('skrang').textContent = MSG.netz; }
     }
   };
+  /* Am Computer gleich lostippen, am Handy würde sonst die Tastatur aufspringen */
+  const tippen = () => { if (matchMedia('(hover:hover) and (pointer:fine)').matches) D('nick').focus(); };
   addEventListener('DOMContentLoaded', () => {
     D('prof').onclick = KF.profil; D('przu').onclick = () => { D('profil').hidden = true; }; D('profil').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('profil').hidden = true; });
+    D('skzu').onclick = () => { D('skarte').hidden = true; }; D('skarte').onclick = e => { if (e.target === D('skarte')) D('skarte').hidden = true; }; D('skarte').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('skarte').hidden = true; });
     D('mzu').onclick = () => { D('meld').hidden = true; }; D('meld').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('meld').hidden = true; });
     D('mform').onsubmit = async e => {
       e.preventDefault(); const t = D('mtext').value.trim(); if (t.length < 10) { D('mmsg').textContent = 'Bitte beschreib den Fehler etwas genauer.'; return; }
@@ -119,10 +135,10 @@
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;
     const GK = 'kronfeste_gast', GS = 'kronfeste1_*gast';
-    KF.konto = () => { D('board').hidden = true; D('profil').hidden = true; D('hub').hidden = false; D('gast').textContent = 'Weiter als Gast'; D('uebern').hidden = false; D('login').hidden = false; };
+    KF.konto = () => { D('board').hidden = true; D('profil').hidden = true; D('hub').hidden = false; D('gast').textContent = 'Weiter als Gast'; D('uebern').hidden = false; D('login').hidden = false; tippen(); };
     D('anlegen').onclick = KF.konto;
     D('gast').onclick = () => { D('login').hidden = true; if (KF.gast) return; KF.gast = true; try { localStorage.setItem(GK, '1'); } catch (e) {} hub(); };
-    if (KF.gast) save(); else D('login').hidden = false;
+    if (KF.gast) save(); else { D('login').hidden = false; tippen(); }
     if (!KF.gast && window.KF_UMZUG && KF_UMZUG.nick) { 
       const neu = () => { D('nick').value = KF_UMZUG.nick; D('lmsg').textContent = 'Kronfeste ist umgezogen. Bitte melde dich hier einmal neu an, dein Spielstand ist schon da.'; D('reg').className = ''; D('anm').className = 'main'; };
       if (!KF_UMZUG.code) neu(); else { D('lmsg').textContent = 'Einen Moment, deine Anmeldung zieht mit um …'; rpc('einziehen', { p_code: KF_UMZUG.code }).then(d => { if (!d.token) return neu(); localStorage.setItem(SK, JSON.stringify({ token: d.token, nick: d.nick })); location.reload(); }).catch(neu); }

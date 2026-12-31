@@ -1,6 +1,10 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
-  ['1.14.2','Faires Gold',['Der Server prüft jetzt auch dein Gold. Beim normalen Spielen merkst du davon nichts.']],
+  ['1.15.0','Spielerkarten und neue Ränge',['Tippe im Highscore auf einen Namen und vergleiche dich mit anderen Spielern. Der bessere Wert ist golden.','Vier neue Ränge mit eigenem Porträt: Sagenheld, Drachenfürst, Sternenkönig und Ewiger Kaiser.','Im Highscore siehst du den Rang jedes Spielers als kleines Porträt.','Am Computer kannst du bei der Anmeldung sofort lostippen.']],
+  ['1.14.4','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
+  ['1.14.3','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
+  ['1.14.2','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
+  ['1.14.1','Faires Gold',['Der Server prüft jetzt auch dein Gold. Beim normalen Spielen merkst du davon nichts.']],
   ['1.14.0','Neue Adresse',['Kronfeste ist jetzt unter kronfeste.vui.cool zu Hause. Die alte Adresse leitet dich automatisch weiter, dein Spielstand kommt mit.']],
   ['1.13.1','Neujahrsdrache',['Bis zum 2. Jänner zieht ein Drache über der Burg seine Runden, mit einem Gruß im Schlepptau.']],
   ['1.12.1','Unsichtbare Figuren behoben',['Nach einer längeren Pause konnten Fässer, Soldaten und Gegner unsichtbar sein. Das ist behoben, danke für die Meldung!']],
@@ -29,6 +33,6 @@ function verlaufZeigen(){
 function neuigkeit(){
   let v=null;try{v=localStorage.getItem(VK);localStorage.setItem(VK,KF_VERSION)}catch(e){return false}
   if(v===KF_VERSION||(!v&&S.L<2))return false;
-  const n=VERLAUF.filter(x=>alt3(v||'1.8.0',x[0]));if(!n.length)return false;
+  const n=VERLAUF.filter(x=>alt3(v||'1.8.0',x[0])&&x[1]!=='Technische Verbesserungen');if(!n.length)return false;
   card('Neu in Version '+KF_VERSION,n[0][2][0]+(n.length>1?' Außerdem neu: '+n.slice(1,4).map(x=>x[1]).join(', ')+'.':''),[['Alles klar',shut,M],['Alle Änderungen ansehen',()=>{shut();verlaufZeigen()}]]);return true;
 }

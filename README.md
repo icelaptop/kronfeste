@@ -11,12 +11,19 @@ Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe. Spiel
 ## Betrieb (SQL Editor)
 
 - Fehlermeldungen lesen: `select m.am, s.nick, m.text, m.info from kf.meldung m left join kf.spieler s on s.id=m.spieler where not erledigt order by am desc;`
+- Stündliche Sicherung (48 Stunden, ohne Zugangsdaten): `select kf.wiederherstellen_stunde(zeitpunkt, nickname)`.
+- Notfall, alle Spielstände auf einen früheren Zeitpunkt: `select kf.alle_zuruecksetzen(zeitpunkt)`. Der Stand davor wird vorher gesichert.
+- Gestrichenes oder abgelehntes Gold: `kf.protokoll`.
 - Tägliche Sicherung: `kf.sicherung`, zurückholen mit `select kf.wiederherstellen(datum)` oder für ein Konto mit `select kf.wiederherstellen(datum, nickname)`.
 
 ## Ändern und veröffentlichen
 
 1. Dateien in `quelle/` ändern und die Nummer in `quelle/version.js` hochzählen. Offene Spiele bekommen dann einen Hinweis.
 2. `python3 bauen.py` ausführen und alles einchecken.
+
+## Fehlerhafte Version zurücknehmen
+
+Jede Version ist auf GitHub markiert (`v1.14.2`). `python3 zurueck.py v1.14.2 1.15.1` stellt den alten Spielcode unter einer neuen, höheren Nummer bereit, damit auch offene Spiele wechseln. Danach prüfen, einchecken und hochladen. Die Datenbank bleibt dabei unverändert.
 
 ## Selbst betreiben
 

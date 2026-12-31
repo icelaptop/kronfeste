@@ -1402,3 +1402,49 @@ do $$ begin
     perform cron.schedule('kronfeste-stunde','5 * * * *','select kf.sichern_stunde()');
   end if;
 end $$;
+
+-- 1.14.4 (nur Server): Notfall-Rollback fuer alle Spielstaende
+create or replace function kf.alle_zuruecksetzen(p_zeit timestamptz) returns text language plpgsql set search_path='' as $$
+declare d jsonb; t timestamptz; n int := 0; r record;
+begin
+  select x.daten, x.am into d, t from (select daten, am from kf.stundensicherung union all select daten, am from kf.sicherung) x
+    where x.am <= p_zeit order by x.am desc limit 1;
+  if d is null then return 'Keine Sicherung vor diesem Zeitpunkt'; end if;
+  perform kf.sichern_stunde();   -- der jetzige Stand bleibt erhalten, falls man es sich anders ueberlegt
+  for r in select s.nick from kf.spieler s join jsonb_to_recordset(d->'spieler') as b(id bigint, stand jsonb) on b.id=s.id where b.stand is not null loop
+    n := n + kf.einspielen(d, r.nick);
+  end loop;
+  return n||' Konten auf den Stand vom '||to_char(t at time zone 'Europe/Vienna','DD.MM.YYYY HH24:MI')||' zurückgesetzt, neuere Konten unverändert';
+end $$;
+revoke all on function kf.alle_zuruecksetzen(timestamptz) from public, anon, authenticated;
+
+-- 1.15.0: Spielerkarte. Nur Werte, die im Highscore oeffentlich sind
+create or replace function public.kf_karte(p_nick text) returns json
+language sql stable security definer set search_path='' as $$
+  select coalesce((select json_build_object('nick',s.nick,'rekord',s.rekord,'gebiete',s.gebiete,'sterne',s.sterne,
+      'b',(select json_object_agg(k, kf.stufe(s.stand,k)) from unnest(array['burg','kas','schm','sch','mine','held']) k),
+      'turm',case when coalesce(s.stand->>'tu','') ~ '^[0-9]{1,5}$' then greatest(0,(s.stand->>'tu')::int-1) else 0 end,
+      'held',coalesce((select (h.nr-1)::int from jsonb_array_elements_text(case when jsonb_typeof(s.stand->'hx')='array' then s.stand->'hx' else '[]'::jsonb end) with ordinality h(x,nr)
+        where h.x ~ '^[0-9]{1,8}$' and h.x::int > 0 and h.nr <= 4 order by h.x::int desc, h.nr limit 1),-1))
+    from kf.spieler s where lower(s.nick)=lower(p_nick) and (s.rekord>0 or s.gebiete>0)), json_build_object('fehler','unbekannt')) $$;
+revoke execute on function public.kf_karte(text) from public;
+grant execute on function public.kf_karte(text) to anon, authenticated;
+
+create or replace function public.kf_rangliste(p_token text default null, p_art text default 'gesamt') returns json
+language plpgsql stable security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token);
+begin
+  if p_art in ('turm','schlacht') then
+    return (with r as (select s.nick, s.gebiete, s.sterne, t.wert, t.neben, t.spieler=i is true ich, row_number() over(order by case when p_art='turm' then t.wert else -t.wert end, t.neben desc, t.am, t.spieler) platz
+        from kf.tageswertung t join kf.spieler s on s.id=t.spieler where t.tag=kf.heute() and t.art=p_art and t.wert is not null)
+      select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'wert',wert,'neben',neben,'gebiete',gebiete,'sterne',sterne,'ich',ich) order by platz),'[]'::json)) from r where platz<=100 or ich);
+  end if;
+  return (with r as (
+    select id,nick,rekord,gebiete,sterne,row_number() over(order by rekord desc, rekord_am nulls last, gebiete desc, sterne desc, id) platz
+      from kf.spieler where p_art is distinct from 'woche' and (rekord>0 or gebiete>0)
+    union all
+    select s.id,s.nick,w.rekord,s.gebiete,s.sterne,row_number() over(order by w.rekord desc, w.am, s.id)
+      from kf.woche w join kf.spieler s on s.id=w.spieler where p_art='woche' and w.montag=kf.montag(now()))
+  select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'rekord',rekord,'gebiete',gebiete,'sterne',sterne,'ich',id is not distinct from i) order by platz),'[]'::json))
+  from r where platz<=100 or id is not distinct from i);
+end $$;
