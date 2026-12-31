@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.20.2','Erfolge besser erkennbar',['Ganz oben siehst du jetzt, welche drei Abzeichen auf deiner Spielerkarte stehen. In der Liste sind sie golden hinterlegt.','Bei geschafften Erfolgen steht, wann du sie geholt hast.']],
   ['1.20.1','Technische Verbesserungen',['Verbesserungen im Hintergrund.','Die Spielerkarte lässt sich auch auf kleinen Handys wieder ohne Scrollen schließen.']],
   ['1.20.0','Erfolge und Statistik',['Sammle 24 Erfolge und bekomm für jeden einmalig Gold. Was du schon geschafft hast, zählt sofort mit.','In deinem Profil siehst du jetzt auch deine Statistik, zum Beispiel besiegte Gegner und deine Siegquote. Gezählt wird ab diesem Update.','Wähl bis zu drei Abzeichen für deine Spielerkarte. Dort stehen jetzt auch deine Tagessiege.']],
   ['1.19.0','Die Arena',['Vor deiner Burg steht jetzt eine Arena. Dort findest du Wochenprüfung, Tagesschlacht und Duelle an einem Ort, das Schild „Heute“ gibt es nicht mehr.','Eine goldene Zahl an der Arena zeigt dir, wenn eine neue Wochenprüfung läuft oder ein Freund dein Duell gespielt hat.','Den Turm des Tages findest du jetzt im Heldenturm.']],
