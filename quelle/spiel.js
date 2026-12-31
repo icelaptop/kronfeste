@@ -1,9 +1,9 @@
 /* ---------- Spielstand ---------- */
 var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCase():'*gast'),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
-var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
+var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',er:{},know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
-  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.er={};for(const k in o.er&&typeof o.er==='object'?o.er:{})if(EINFO[k])r.er[k]=1;r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
   r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2,3].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
   r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
   r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
@@ -28,8 +28,8 @@ async function pull(){
     try{
       const n=await CL.doc.get();
       if(!(n.metadata&&n.metadata.fromCache)){
-        const d=n.exists?sauber(n.data()):null;CL.ready=true;
-        if(d&&further(d,S)){S={...S,...d,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};if(mode==='hub'&&!$('hub').hidden)hub();else save()}
+        const d=n.exists?sauber(n.data()):null;CL.ready=true;if(d)S.er={...d.er,...S.er};
+        if(d&&further(d,S)){S={...S,...d,er:S.er,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};if(mode==='hub'&&!$('hub').hidden)hub();else save()}
         else{if(d)S.best=Math.max(S.best,d.best||0);save();if((!S.seen||duellCode(false))&&mode==='hub'&&!$('hub').hidden)hub()}
         return;
       }
@@ -753,10 +753,11 @@ function nochmalLernen(){S.tip=0;WDH=true;shut();start('level',1)}
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
   const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick||KF.gast?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
-  if(HINW)hinweis(0);duellNeues();
+  if(HINW)hinweis(0);duellNeues();erfolgeSehen();
   if(KF.nick&&KF.nachricht)card('Nachricht der Spielleitung',KF.nachricht,[['Verstanden',()=>{KF.gelesen();shut()},M]]);
   else if((KF.gast||KF.nick)&&duellCode(false)&&(KF.gast||CL.ready)&&duellHub());
   else if((KF.gast||KF.nick)&&neuigkeit());
+  else if(!STILL&&ERFMELD.length&&erfolgMelden());
   else if((KF.gast||KF.nick)&&!STILL&&(neujahr()||ausbauHinweis()||tippZeigen()));
   else if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
   else if(!S.seen&&(KF.gast||KF.nick&&CL.ready)){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
@@ -809,7 +810,7 @@ function place(l){
 }
 function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','verlauf','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','erfolgseite','verlauf','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
@@ -935,4 +936,4 @@ $('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio
 for(const t of ['pointerup','click'])addEventListener(t,()=>{if(!AC||AC.state!=='running')audio()},true);
 $('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
 $('fight').onclick=()=>start('level');$('tomap').onclick=map;$('home').onclick=hub;$('tasks').onclick=tasks;$('land').addEventListener('click',e=>{const g=e.target.closest('[data-l]');if(g)place(+g.dataset.l)});$('siege').onclick=()=>start('endlos');
-addEventListener('resize',()=>{if(G)size()});duelleStart();size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
+addEventListener('resize',()=>{if(G)size()});duelleStart();erfolgeStart();size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);

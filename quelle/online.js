@@ -35,6 +35,7 @@
       for (let i = 0; i < 3; i++) { try { return await rpc('duellende', { p_lauf: g.tag.lauf, p_sek: t, p_kills: g.kills }); } catch (e) { await new Promise(r => setTimeout(r, 1500)); } }
       return { fehler: 'netz' };
     },
+    erfolge: () => rpc('erfolge', T()), lieblinge: k => rpc('lieblinge', { ...T(), p_ks: k }),
     pruefungHolen: () => rpc('pruefung', T()),
     pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
     async turm(weg, tag) {
@@ -43,13 +44,13 @@
     },
     /* Jede Schlacht beim Server an- und abmelden. Was ohne Verbindung nicht klappt, wird vor dem nächsten Speichern nachgereicht */
     offen: (() => { try { const q = JSON.parse(localStorage.getItem('kronfeste_offen_' + sess.nick.toLowerCase())); return Array.isArray(q) ? q.slice(0, 25) : []; } catch (e) { return []; } })(),
-    merkeOffen() { try { localStorage.setItem('kronfeste_offen_' + KF.nick.toLowerCase(), JSON.stringify(KF.offen.map(({ g, s, t, id }) => ({ g, s, t, id })))); } catch (e) {} },
+    merkeOffen() { try { localStorage.setItem('kronfeste_offen_' + KF.nick.toLowerCase(), JSON.stringify(KF.offen.map(({ g, s, t, id, d }) => ({ g, s, t, id, d })))); } catch (e) {} },
     schlacht(g) { if (KF.nick) g.sid = rpc('angriff', { ...T(), p_gebiet: g.mode === 'level' ? g.L : 0 }).then(d => d.id || null).catch(() => null); },
-    vorbei(g) { if (!KF.nick) return; const x = { g: g.mode === 'level' ? g.L : 0, s: g.over > 0, t: Math.floor(g.t), id: null }; x.w = Promise.race([Promise.resolve(g.sid), new Promise(r => setTimeout(r, 4000))]).then(id => { x.id = id || null; KF.merkeOffen(); }); KF.offen.push(x); if (KF.offen.length > 25) KF.offen.shift(); KF.merkeOffen(); },
+    vorbei(g) { if (!KF.nick) return; const x = { g: g.mode === 'level' ? g.L : 0, s: g.over > 0, t: Math.floor(g.t), id: null, d: { p_kills: g.kills, p_boss: g.bk, p_held: g.hero, p_bogen: g.w } }; x.w = Promise.race([Promise.resolve(g.sid), new Promise(r => setTimeout(r, 4000))]).then(id => { x.id = id || null; KF.merkeOffen(); }); KF.offen.push(x); if (KF.offen.length > 25) KF.offen.shift(); KF.merkeOffen(); },
     async nachtragen() {
       while (KF.offen.length) {
         const x = KF.offen[0]; if (x.w) await x.w;
-        const d = x.id ? await rpc('angriffende', { ...T(), p_id: x.id, p_sieg: x.s, p_sek: x.t }) : await rpc('nachreichen', { ...T(), p_gebiet: x.g, p_sieg: x.s, p_sek: x.t });
+        const d = x.id ? await rpc('angriffende', { ...T(), p_id: x.id, p_sieg: x.s, p_sek: x.t, ...x.d }) : await rpc('nachreichen', { ...T(), p_gebiet: x.g, p_sieg: x.s, p_sek: x.t, ...x.d });
         if (d.fehler === 'unbekannt' && x.id) { x.id = null; x.w = null; continue; }
         KF.offen.shift(); KF.merkeOffen();
       }
@@ -115,15 +116,16 @@
     },
     /* Spielerkarte: öffentliche Werte eines Spielers neben den eigenen, der bessere ist golden */
     async karte(nick, ich) {
-      D('skname').textContent = nick; D('skrang').textContent = 'Wird geladen …'; D('skbild').style.visibility = 'hidden'; D('sktab').textContent = ''; D('skheld').textContent = ''; D('skarte').hidden = false; D('skzu').focus();
+      D('skname').textContent = nick; D('skrang').textContent = 'Wird geladen …'; D('skbild').style.visibility = 'hidden'; D('sktab').textContent = ''; D('skheld').textContent = D('skabz').textContent = ''; D('skarte').hidden = false; D('skzu').focus();
       try {
         const d = await rpc('karte', { p_nick: nick }); if (D('skname').textContent !== nick) return; if (d.fehler) { D('skrang').textContent = 'Dieser Spieler ist nicht mehr dabei.'; return; }
         const p = d.gebiete + d.sterne, n = stufe(p); D('skbild').src = portrait(n); D('skbild').alt = 'Porträt: ' + RANK[n][1]; D('skbild').style.visibility = ''; D('skrang').textContent = RANK[n][1] + ', ' + num(p) + ' Ruhm';
-        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1]]);
+        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1], ['Erfolge', d.erfolge, Object.keys(S.er).length]]);
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn'], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
-        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : '', d.duelle ? 'Gewonnene Duelle: ' + d.duelle : ''].filter(Boolean).join('. ');
+        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : '', d.tage ? 'Tagessiege: ' + d.tage : '', d.duelle ? 'Gewonnene Duelle: ' + d.duelle : ''].filter(Boolean).join('. ');
+        for (const k of d.abzeichen || []) if (EINFO[k]) { const e = document.createElement('span'); e.innerHTML = abzeichen(k); e.append(EINFO[k][0]); D('skabz').append(e); }
       } catch (e) { D('skrang').textContent = MSG.netz; }
     }
   };

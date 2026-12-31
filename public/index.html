@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.19.0'; window.KF_MIN = '1.16.2';
+window.KF_VERSION = '1.20.0'; window.KF_MIN = '1.16.2';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -85,6 +85,7 @@ window.KF_CONFIG = {
       for (let i = 0; i < 3; i++) { try { return await rpc('duellende', { p_lauf: g.tag.lauf, p_sek: t, p_kills: g.kills }); } catch (e) { await new Promise(r => setTimeout(r, 1500)); } }
       return { fehler: 'netz' };
     },
+    erfolge: () => rpc('erfolge', T()), lieblinge: k => rpc('lieblinge', { ...T(), p_ks: k }),
     pruefungHolen: () => rpc('pruefung', T()),
     pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
     async turm(weg, tag) {
@@ -93,13 +94,13 @@ window.KF_CONFIG = {
     },
     /* Jede Schlacht beim Server an- und abmelden. Was ohne Verbindung nicht klappt, wird vor dem nächsten Speichern nachgereicht */
     offen: (() => { try { const q = JSON.parse(localStorage.getItem('kronfeste_offen_' + sess.nick.toLowerCase())); return Array.isArray(q) ? q.slice(0, 25) : []; } catch (e) { return []; } })(),
-    merkeOffen() { try { localStorage.setItem('kronfeste_offen_' + KF.nick.toLowerCase(), JSON.stringify(KF.offen.map(({ g, s, t, id }) => ({ g, s, t, id })))); } catch (e) {} },
+    merkeOffen() { try { localStorage.setItem('kronfeste_offen_' + KF.nick.toLowerCase(), JSON.stringify(KF.offen.map(({ g, s, t, id, d }) => ({ g, s, t, id, d })))); } catch (e) {} },
     schlacht(g) { if (KF.nick) g.sid = rpc('angriff', { ...T(), p_gebiet: g.mode === 'level' ? g.L : 0 }).then(d => d.id || null).catch(() => null); },
-    vorbei(g) { if (!KF.nick) return; const x = { g: g.mode === 'level' ? g.L : 0, s: g.over > 0, t: Math.floor(g.t), id: null }; x.w = Promise.race([Promise.resolve(g.sid), new Promise(r => setTimeout(r, 4000))]).then(id => { x.id = id || null; KF.merkeOffen(); }); KF.offen.push(x); if (KF.offen.length > 25) KF.offen.shift(); KF.merkeOffen(); },
+    vorbei(g) { if (!KF.nick) return; const x = { g: g.mode === 'level' ? g.L : 0, s: g.over > 0, t: Math.floor(g.t), id: null, d: { p_kills: g.kills, p_boss: g.bk, p_held: g.hero, p_bogen: g.w } }; x.w = Promise.race([Promise.resolve(g.sid), new Promise(r => setTimeout(r, 4000))]).then(id => { x.id = id || null; KF.merkeOffen(); }); KF.offen.push(x); if (KF.offen.length > 25) KF.offen.shift(); KF.merkeOffen(); },
     async nachtragen() {
       while (KF.offen.length) {
         const x = KF.offen[0]; if (x.w) await x.w;
-        const d = x.id ? await rpc('angriffende', { ...T(), p_id: x.id, p_sieg: x.s, p_sek: x.t }) : await rpc('nachreichen', { ...T(), p_gebiet: x.g, p_sieg: x.s, p_sek: x.t });
+        const d = x.id ? await rpc('angriffende', { ...T(), p_id: x.id, p_sieg: x.s, p_sek: x.t, ...x.d }) : await rpc('nachreichen', { ...T(), p_gebiet: x.g, p_sieg: x.s, p_sek: x.t, ...x.d });
         if (d.fehler === 'unbekannt' && x.id) { x.id = null; x.w = null; continue; }
         KF.offen.shift(); KF.merkeOffen();
       }
@@ -165,15 +166,16 @@ window.KF_CONFIG = {
     },
     /* Spielerkarte: öffentliche Werte eines Spielers neben den eigenen, der bessere ist golden */
     async karte(nick, ich) {
-      D('skname').textContent = nick; D('skrang').textContent = 'Wird geladen …'; D('skbild').style.visibility = 'hidden'; D('sktab').textContent = ''; D('skheld').textContent = ''; D('skarte').hidden = false; D('skzu').focus();
+      D('skname').textContent = nick; D('skrang').textContent = 'Wird geladen …'; D('skbild').style.visibility = 'hidden'; D('sktab').textContent = ''; D('skheld').textContent = D('skabz').textContent = ''; D('skarte').hidden = false; D('skzu').focus();
       try {
         const d = await rpc('karte', { p_nick: nick }); if (D('skname').textContent !== nick) return; if (d.fehler) { D('skrang').textContent = 'Dieser Spieler ist nicht mehr dabei.'; return; }
         const p = d.gebiete + d.sterne, n = stufe(p); D('skbild').src = portrait(n); D('skbild').alt = 'Porträt: ' + RANK[n][1]; D('skbild').style.visibility = ''; D('skrang').textContent = RANK[n][1] + ', ' + num(p) + ' Ruhm';
-        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1]]);
+        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1], ['Erfolge', d.erfolge, Object.keys(S.er).length]]);
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn'], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
-        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : '', d.duelle ? 'Gewonnene Duelle: ' + d.duelle : ''].filter(Boolean).join('. ');
+        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : '', d.tage ? 'Tagessiege: ' + d.tage : '', d.duelle ? 'Gewonnene Duelle: ' + d.duelle : ''].filter(Boolean).join('. ');
+        for (const k of d.abzeichen || []) if (EINFO[k]) { const e = document.createElement('span'); e.innerHTML = abzeichen(k); e.append(EINFO[k][0]); D('skabz').append(e); }
       } catch (e) { D('skrang').textContent = MSG.netz; }
     }
   };
@@ -366,9 +368,9 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 #profil h2,#teil h2{font-size:30px;line-height:1.05;margin:0;text-align:center;overflow-wrap:anywhere}#pgross{width:132px;height:132px;margin:0 auto}#prof img{width:40px;height:40px;display:block}#profil p{margin:0;text-align:center}#prang{font:24px/1 "Lilita One",Nunito,sans-serif;color:var(--wine)}#pweiter{font-size:14px}#pbar{height:12px;border-radius:6px;background:var(--sand);overflow:hidden}#pbar i{display:block;height:100%;background:var(--gold)}#profil #konto{text-align:center}#acc #kbtn{display:grid;gap:10px}#del1,#del{display:grid;gap:10px}#del1[hidden],#del[hidden]{display:none}#acc #dok:not(:disabled){background:#a3262f;color:#fff}#acc #weg{background:none;box-shadow:inset 0 0 0 2px var(--sand);color:#a3262f}
 #tbild{display:block;width:min(100%,300px,44vh);aspect-ratio:1;margin:0 auto;border-radius:14px;background:var(--sand)}#teil p{margin:0;text-align:center;font-size:15px}
 </style>
-<div id="skarte" hidden role="dialog" aria-modal="true" aria-labelledby="skname"><div><img id="skbild" alt=""><h2 id="skname"></h2><p id="skrang"></p><table id="sktab"></table><p id="skheld"></p><button id="skzu" class="main">Schließen</button></div></div>
+<div id="skarte" hidden role="dialog" aria-modal="true" aria-labelledby="skname"><div><img id="skbild" alt=""><h2 id="skname"></h2><p id="skrang"></p><table id="sktab"></table><p id="skheld"></p><div id="skabz"></div><button id="skzu" class="main">Schließen</button></div></div>
 <div id="profil" hidden><div><img id="pgross" alt=""><h2 id="pnick"></h2><p id="prang"></p><div id="pbar"><i></i></div><p id="pweiter"></p>
-  <section id="acc"><p id="konto" role="status"></p><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="raus">Abmelden</button><button id="pwneu">Passwort ändern</button><button id="cneu">Wiederherstellungscode</button><button id="weg">Konto löschen</button></div>
+  <section id="acc"><p id="konto" role="status"></p><button id="perf">Erfolge und Statistik</button><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="raus">Abmelden</button><button id="pwneu">Passwort ändern</button><button id="cneu">Wiederherstellungscode</button><button id="weg">Konto löschen</button></div>
   <form id="cf" hidden><p>Du bekommst einen neuen Code. Ein früherer gilt dann nicht mehr.</p><label>Passwort zur Bestätigung<input id="cpw" type="password" maxlength="72" autocomplete="current-password"></label><p id="cmsg" role="status"></p><button>Neuen Code anzeigen</button></form>
   <form id="pwf" hidden><label>Bisheriges Passwort<input id="pa" type="password" maxlength="72" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="pn" type="password" maxlength="72" autocomplete="new-password"></label><p id="pmsg" role="status"></p><button>Passwort speichern</button></form>
   <div id="del1" hidden><p><b>Möchtest du dein Konto wirklich löschen?</b> Spielstand, Rekorde und Nickname sind dann weg und lassen sich nicht zurückholen.</p><button type="button" id="dnein">Abbrechen</button><button type="button" id="dja">Ja, weiter</button></div><form id="del" hidden autocomplete="off"><p>Wenn du dein Konto wirklich löschen willst, gib jetzt <b>LÖSCHEN</b> und dein Passwort ein.</p><label>LÖSCHEN eintippen<input id="dwort" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><label>Passwort<input id="dpw" type="password" autocomplete="current-password"></label><p id="dmsg" role="status"></p><button type="button" id="dnein2">Abbrechen</button><button id="dok" disabled>Konto endgültig löschen</button></form></section><button id="przu">Schließen</button></div></div>
@@ -377,6 +379,14 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 #meld{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a1626b0;overflow:auto}#mform{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}#mform h2{font-size:30px;line-height:1.05;margin:0;text-align:center}#mform p{margin:0;font-size:15px}#mtext{font:600 17px/1.4 Nunito,sans-serif;min-height:120px;border:2px solid var(--ink);border-radius:12px;padding:10px 12px;background:#fff;color:var(--ink);width:100%;resize:vertical;user-select:text;-webkit-user-select:text}#mmsg:empty{display:none}
 </style>
 <div id="meld" hidden><form id="mform"><h2>Fehler melden</h2><label for="mtext">Was ist passiert, und was hast du gerade gemacht?</label><textarea id="mtext" maxlength="1000"></textarea><p id="minfo"></p><p id="mmsg" role="status"></p><button class="main" id="msend">Absenden</button><button type="button" id="mzu">Schließen</button></form></div>
+
+<style>
+#erfolgseite{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}#erfolgseite header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}#erfolgseite h2{flex:1;font-size:26px;line-height:1.05;margin:0}#erfolgseite header button{background:var(--gold)}#erfolgseite main{max-width:600px;margin:auto;padding:14px;display:grid;gap:12px}#erfolgseite main p{margin:0}
+#estat{display:grid;grid-template-columns:1fr 1fr;gap:10px}#estat:empty,#eseit:empty{display:none}#estat p{background:var(--paper);border-radius:14px;padding:10px 12px;font-size:14px;line-height:1.25}#estat b{display:block;font:22px/1.15 "Lilita One",Nunito,sans-serif;color:var(--wine)}#eseit{font-size:14px}#einfo{font-weight:700}
+#eliste{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.erf{background:var(--paper);border-radius:14px;padding:12px 10px;display:grid;justify-items:center;align-content:start;gap:4px;text-align:center;color:var(--ink);font:600 16px/1.2 Nunito,sans-serif;box-shadow:none}.erf svg{width:72px;height:72px}.erf b{font:18px/1.1 "Lilita One",Nunito,sans-serif}.erf small{font-size:13px;line-height:1.25;opacity:1}.erf.offen{background:#fff4e0a0}.erf.lieb{box-shadow:inset 0 0 0 3px var(--gold)}.erf i{display:block;width:100%;height:8px;border-radius:4px;background:#dcc29a;overflow:hidden;margin-top:4px}.erf u{display:block;height:100%;background:var(--wine)}.egold{font-weight:800;color:#8a5a10}.emark{font-weight:800;color:var(--wine)}
+.abzreihe{grid-column:1/-1;display:flex;justify-content:center;gap:12px}.abzreihe svg{width:76px;height:76px}#skabz{display:flex;justify-content:center;gap:10px}#skabz:empty{display:none}#skabz span{display:grid;justify-items:center;gap:2px;font:700 12px/1.15 Nunito,sans-serif;text-align:center;width:92px}#skabz svg{width:52px;height:52px}
+</style>
+<div id="erfolgseite" hidden><header><h2>Erfolge</h2><button id="ezu">Zur Burg</button></header><main><div id="estat"></div><p id="eseit"></p><p id="einfo" role="status"></p><button id="ekonto" class="main" hidden>Konto anlegen</button><div id="eliste"></div></main></div>
 
 <style>
 #turm{position:fixed;inset:0;display:flex;flex-direction:column;background:linear-gradient(#5a5c9c,#d9a5a0 70%,#7d9040 70.1%)}
@@ -393,6 +403,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.20.0','Erfolge und Statistik',['Sammle 24 Erfolge und bekomm für jeden einmalig Gold. Was du schon geschafft hast, zählt sofort mit.','In deinem Profil siehst du jetzt auch deine Statistik, zum Beispiel besiegte Gegner und deine Siegquote. Gezählt wird ab diesem Update.','Wähl bis zu drei Abzeichen für deine Spielerkarte. Dort stehen jetzt auch deine Tagessiege.']],
   ['1.19.0','Die Arena',['Vor deiner Burg steht jetzt eine Arena. Dort findest du Wochenprüfung, Tagesschlacht und Duelle an einem Ort, das Schild „Heute“ gibt es nicht mehr.','Eine goldene Zahl an der Arena zeigt dir, wenn eine neue Wochenprüfung läuft oder ein Freund dein Duell gespielt hat.','Den Turm des Tages findest du jetzt im Heldenturm.']],
   ['1.18.0','Freunde herausfordern',['Leg eine Zeit vor und schick deinem Freund den Link. Ihr kämpft mit derselben Burg, demselben Helden und derselben Regel.','Dein Freund kann sofort antreten, auch ohne Konto. In der Burg erfährst du, wie es ausgegangen ist.','Du findest die Duelle am Schild „Heute“ bei deiner Burg. Gewonnene Duelle stehen auf der Spielerkarte.']],
   ['1.17.1','Wochenprüfung aus dem Highscore',['Startest du die Wochenprüfung im Highscore, siehst du jetzt gleich das Spiel. Vorher blieb der Highscore davor liegen.']],
@@ -668,7 +679,7 @@ var DK='kronfeste_duell',DZEIT=0,DPLAN=null,DUELLNEU=[];
 addEventListener('hashchange',()=>{const m=/^#duell=([A-Za-z0-9]{10})$/.exec(location.hash);if(!m)return;history.replaceState(null,'',location.pathname);if(mode==='hub'&&(KF.nick||KF.gast)){alleZu();duellZeigen(m[1].toUpperCase())}else try{localStorage.setItem(DK,m[1].toUpperCase())}catch(e){}});
 function duellCode(nimm){let c=DPLAN;try{c=localStorage.getItem(DK)||c;if(nimm)localStorage.removeItem(DK)}catch(e){}if(nimm)DPLAN=null;return/^[A-Z0-9]{10}$/.test(c||'')?c:''}
 function duellGast(){let g='';try{g=localStorage.getItem('kronfeste_duellgast')||'';if(!/^[0-9a-f]{32}$/.test(g)){g=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('kronfeste_duellgast',g)}}catch(e){}return g}
-function alleZu(){for(const i of ['board','skarte','profil','verlauf','duelle','map','turm'])$(i).hidden=true;if(mode==='hub')$('hub').hidden=false;shut()}
+function alleZu(){for(const i of ['board','skarte','profil','verlauf','duelle','erfolgseite','map','turm'])$(i).hidden=true;if(mode==='hub')$('hub').hidden=false;shut()}
 var DF={unbekannt:'Dieses Duell gibt es nicht. Prüf bitte den Link oder den Code.',vorbei:'Dieses Duell ist schon abgelaufen.',voll:'Bei diesem Duell sind schon 20 Freunde dabei.',versuche:'Du hast deine drei Versuche schon gespielt.',laeuft:'Ein Freund hat schon gespielt, deine Zeit steht jetzt fest.',offen:'Die erste Zeit steht noch nicht fest. Versuch es etwas später.',zuviele:'Du kannst höchstens zehn Duelle am Tag starten.',oft:'Gerade wird sehr viel gespielt. Bitte versuch es später.'},
   duellFehler=(d,t='Duell')=>card(t,d&&DF[d.fehler]||'Dafür brauchst du eine Verbindung zum Server.',[['Schließen',shut,M]]),
   duellPlan=d=>({...wochenPlan({ks:d.ks,held:d.held,th:d.th}),woche:null,b:TB,duell:d.code,gegen:d.selbst?null:{nick:d.nick,wert:d.wert}}),
@@ -739,12 +750,72 @@ function duelleStart(){
   $('dform').onsubmit=e=>{e.preventDefault();const m=/([A-Za-z0-9]{10})\s*$/.exec($('dcode').value.trim());if(!m){$('dcode').setCustomValidity('Bitte den Link oder den Code mit 10 Zeichen einfügen.');$('dcode').reportValidity();return}$('dcode').value='';duelleWeg();duellZeigen(m[1].toUpperCase())};
   $('dcode').oninput=()=>$('dcode').setCustomValidity('');$('duelle').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')duelleWeg()});
 }
+/* Erfolge und Statistik: Der Server zählt und vergibt, hier wird nur angezeigt. S.er merkt sich, welche Belohnung schon gutgeschrieben ist */
+var EZ={flagge:'M23 47V15h3.500v32ZM26.500 16l19 7-19 7Z',stern:'M32 14l5 11 12 1.300 -9 8 2.600 11.700 -10.600 -6 -10.600 6 2.600 -11.700 -9 -8 12 -1.300Z',uhr:'M21 15h22v5l-8 10 8 10v5H21v-5l8 -10 -8 -10Z',bogen:'M24 14q22 16 0 32l-1.500 -3q15 -13 0 -26ZM14 28.500h26v-4.500l9 6 -9 6v-4.500H14Z',turm:'M23 47V26h-3V15h5v4h4.500v-4h5v4H39v-4h5v11h-3v21h-5v-8a4 4 0 0 0 -8 0v8Z',
+    schwert:'M16 14l3 0 26 27 -3 3 -26 -27ZM48 14l-3 0 -26 27 3 3 26 -27ZM17 37l10 10 -3 1 -9 -9ZM47 37l-10 10 3 1 9 -9Z',pokal:'M22 14h20v3h7q0 12 -9 13 -2 4 -6 5v6h6v5H24v-5h6v-6q-4 -1 -6 -5 -9 -1 -9 -13h7ZM18 20q1 5 4 6v-6ZM46 20h-4v6q3 -1 4 -6Z',krone:'M15 20l9 9 8 -14 8 14 9 -9 -4 21H19Z',
+    gegner:'M17 27l-6 -10 11 4q10 -7 20 0l11 -4 -6 10q3 18 -15 18T17 27ZM24 27a3 3 0 1 0 .1 0ZM40 27a3 3 0 1 0 .1 0ZM25 37q7 5 14 0Z',boss:'M18 26Q12 20 14 12q4 7 10 8 8 -3 16 0 6 -1 10 -8 2 8 -4 14 3 20 -14 20T18 26ZM23 28l7 3 -5 3ZM41 28l-7 3 5 3ZM25 38h14l-3 4h-8Z',burg:'M15 47V24h5v4h4v-4h4V13h8v11h4v4h4v-4h5v23H37v-8a5 5 0 0 0 -10 0v8Z',helm:'M18 45V28q0 -14 14 -14t14 14v17h-10V33h-8v12ZM30 9h4v8h-4Z',schild:'M32 13q8 5 16 4 0 22 -16 31Q16 39 16 17q8 1 16 -4ZM30 21v20h4V21Z'},
+  EINFO={g10:['Eroberer','Erobere 10 Gebiete','flagge',1],g25:['Heerführer','Erobere 25 Gebiete','flagge',1],g50:['Landesherr','Erobere 50 Gebiete','flagge',2],g100:['Großkönig','Erobere 100 Gebiete','flagge',3],g200:['Weltenherr','Erobere 200 Gebiete','flagge',3],
+    s20:['Sternsammler','Hol in 20 Gebieten alle drei Sterne','stern',1],s50:['Sternjäger','Hol in 50 Gebieten alle drei Sterne','stern',2],s100:['Sternenmeister','Hol in 100 Gebieten alle drei Sterne','stern',3],
+    r120:['Standhaft','Halte 120 Sekunden in der Belagerung','uhr',1],r180:['Unbeugsam','Halte 180 Sekunden in der Belagerung','uhr',2],r220:['Bollwerk','Halte 220 Sekunden in der Belagerung','uhr',3],bogen:['Göttlich','Schieß mit dem Götterbogen','bogen',3],
+    t10:['Turmsteiger','Erobere 10 Heldentürme','turm',1],t100:['Turmmeister','Erobere 100 Heldentürme','turm',3],d1:['Erster Sieg','Gewinne ein Duell','schwert',1],d10:['Duellkönig','Gewinne 10 Duelle','schwert',3],
+    tag1:['Tagessieger','Gewinne den Turm des Tages oder die Tagesschlacht','pokal',2],woche1:['Wochensieger','Gewinne eine Wochenprüfung','krone',3],k10:['Beschützer','Besiege 10.000 Gegner','gegner',1],k100:['Schrecken','Besiege 100.000 Gegner','gegner',3],
+    b100:['Bossjäger','Besiege 100 Bosse','boss',2],sl100:['Veteran','Kämpfe 100 Schlachten','schild',2],burg10:['Baumeister','Bau die Burg auf Stufe 10 aus','burg',2],held20:['Heldenschmiede','Bring einen Helden auf Stufe 20','helm',2]},
+  ERF=null,ERFZEIT=0,ERFMELD=[];
+function abzeichen(k,an=true){
+  const e=EINFO[k];if(!e)return'';const [a,b]=an?[['#d99a5b','#a8672f'],['#dfe4ec','#9aa4b5'],['#ffd45e','#d9921f']][e[3]-1]:['#cdbda8','#b3a28c'];
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 44l-6 18 9 -4 6 6 4 -16ZM44 44l6 18 -9 -4 -6 6 -4 -16Z" fill="${an?'#a32a4c':'#b3a28c'}"/><circle cx="32" cy="30" r="29" fill="${b}"/><circle cx="32" cy="29" r="26.500" fill="${a}"/><circle cx="32" cy="30" r="21.500" fill="${an?'#3a1626':'#a08f7a'}"/><path transform="translate(32 30) scale(.72) translate(-32 -30)" d="${EZ[e[2]]}" fill="${an?a:'#d9ccb8'}" fill-rule="evenodd"/></svg>`;
+}
+/* In der Burg nachsehen, sobald der Spielstand gespeichert ist */
+function erfolgeSehen(){
+  if(!KF.nick||Date.now()-ERFZEIT<2e4)return;ERFZEIT=Date.now();
+  let n=0;const h=setInterval(()=>{if(mode!=='hub'||++n>20){clearInterval(h);ERFZEIT=0;return}if(CL.ready&&!CL.busy&&!CL.dirty){clearInterval(h);erfolgeHolen()}},700);
+}
+async function erfolgeHolen(){
+  const d=await still(()=>KF.erfolge());if(!d||!d.liste)return null;ERF=d;if(mode!=='hub'||!CL.ready)return d;
+  const neu=d.liste.filter(x=>x.am&&!S.er[x.k]&&EINFO[x.k]);
+  if(neu.length){for(const x of neu){S.er[x.k]=1;S.gold+=x.gold;ERFMELD.push(x)}save();if(!$('hub').hidden)scene();if(['veil','profil','turm','verlauf','skarte','meld','teil','login'].every(i=>$(i).hidden)&&!$('hub').hidden)erfolgMelden()}
+  return d;
+}
+function erfolgMelden(){
+  const n=ERFMELD.sort((a,b)=>EINFO[b.k][3]-EINFO[a.k][3]);ERFMELD=[];if(!n.length)return false;const g=n.reduce((a,x)=>a+x.gold,0),e=EINFO[n[0].k];snd('win');
+  if(n.length===1)card('Erfolg: '+e[0],e[1]+'. Geschafft! Du bekommst '+num(g)+' Gold.',[['Alle Erfolge',erfolgeZeigen,M],['Schließen',shut]]);
+  else card(n.length+' Erfolge geschafft','Dabei sind '+n.slice(0,3).map(x=>EINFO[x.k][0]).join(', ')+(n.length>3?' und '+(n.length-3)+(n.length===4?' weiterer':' weitere'):'')+'. Du bekommst zusammen '+num(g)+' Gold.',[['Alle Erfolge',erfolgeZeigen,M],['Schließen',shut]]);
+  const b=document.createElement('div');b.className='abzreihe';b.innerHTML=n.slice(0,3).map(x=>abzeichen(x.k)).join('');$('acts').prepend(b);return true;
+}
+var dauer=s=>s>=3600?Math.floor(s/3600)+' Std. '+Math.floor(s%3600/60)+' Min.':Math.floor(s/60)+' Min.';
+async function erfolgeZeigen(){
+  alleZu();const st=$('estat'),li=$('eliste');st.textContent=li.textContent='';$('erfolgseite').hidden=false;$('hub').hidden=true;$('erfolgseite').scrollTop=0;$('ekonto').hidden=!!KF.nick;
+  $('einfo').textContent=KF.nick?'Wird geladen …':'Mit einem Konto sammelst du Erfolge, bekommst dafür Gold und siehst deine Statistik. Das hier wartet auf dich:';
+  let d=KF.nick?await erfolgeHolen():{liste:Object.keys(EINFO).map(k=>({k,wert:0,ziel:0})),lieblinge:[]};ERFMELD=[];if($('erfolgseite').hidden)return;
+  if(!d){$('einfo').textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  if(KF.nick){
+    const s=d.statistik,Z=s?[['Schlachten',num(s.angriffe+s.belagerungen)],['Siegquote',s.angriffe?Math.round(100*s.siege/s.angriffe)+' %':'–'],['Besiegte Gegner',num(s.gegner)],['Besiegte Bosse',num(s.bosse)],['Zeit im Kampf',dauer(s.sekunden)],['Meistgespielt',Math.max(...s.held)?HERO[s.held.indexOf(Math.max(...s.held))].n:'–']]:[];
+    for(const [a,b] of Z){const e=document.createElement('p'),v=document.createElement('b');v.textContent=b;e.append(v,a);st.append(e)}
+    $('eseit').textContent=s?'Gezählt seit '+s.seit.split('-').reverse().map(Number).join('.')+'. Die Siegquote gilt für Angriffe auf Gebiete.':'Deine Statistik beginnt mit der nächsten Schlacht.';
+  }else $('eseit').textContent='';
+  const zeichne=()=>{
+    const L=d.lieblinge,da=d.liste.filter(x=>x.am).length;if(KF.nick)$('einfo').textContent=da+' von '+d.liste.length+' geschafft. '+(da?'Tippe auf bis zu drei Abzeichen, dann stehen sie auf deiner Spielerkarte.':'Für jeden Erfolg bekommst du einmalig Gold.');
+    li.textContent='';
+    for(const x of d.liste){
+      const e=EINFO[x.k];if(!e)continue;const b=document.createElement(x.am?'button':'div'),t=document.createElement('b'),p=document.createElement('small'),lieb=L.includes(x.k);b.className='erf'+(x.am?'':' offen')+(lieb?' lieb':'');b.innerHTML=abzeichen(x.k,!!x.am);t.textContent=e[0];p.textContent=e[1];b.append(t,p);
+      if(!x.am&&x.ziel>1){const i=document.createElement('i'),j=document.createElement('u'),n=document.createElement('small');j.style.width=100*x.wert/x.ziel+'%';i.append(j);n.textContent=num(x.wert)+' von '+num(x.ziel);b.append(i,n)}
+      if(x.gold&&!x.am){const g=document.createElement('small');g.className='egold';g.textContent=num(x.gold)+' Gold';b.append(g)}
+      if(x.am){b.setAttribute('aria-pressed',lieb);if(lieb){const m=document.createElement('small');m.className='emark';m.textContent='Auf deiner Karte';b.append(m)}
+        b.onclick=async()=>{if(!lieb&&L.length>=3){$('einfo').textContent='Du hast schon drei Abzeichen gewählt. Tippe zuerst eines davon ab.';$('einfo').scrollIntoView({block:'center'});return}
+          const neu=lieb?L.filter(k=>k!==x.k):[...L,x.k],y=$('erfolgseite').scrollTop;d.lieblinge=neu;zeichne();$('erfolgseite').scrollTop=y;const r=await still(()=>KF.lieblinge(neu));if(!r){d.lieblinge=L;zeichne();$('einfo').textContent='Das hat nicht geklappt. Bitte versuch es noch einmal.'}}}
+      li.append(b);
+    }
+  };
+  zeichne();
+}
+function erfolgeWeg(){$('erfolgseite').hidden=true;$('hub').hidden=false}
+function erfolgeStart(){$('ezu').onclick=erfolgeWeg;$('ekonto').onclick=()=>{erfolgeWeg();KF.konto()};$('perf').onclick=erfolgeZeigen;$('erfolgseite').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')erfolgeWeg()})}
 /* ---------- Spielstand ---------- */
 var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCase():'*gast'),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
-var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
+var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',er:{},know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
-  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.er={};for(const k in o.er&&typeof o.er==='object'?o.er:{})if(EINFO[k])r.er[k]=1;r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
   r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2,3].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
   r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
   r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
@@ -769,8 +840,8 @@ async function pull(){
     try{
       const n=await CL.doc.get();
       if(!(n.metadata&&n.metadata.fromCache)){
-        const d=n.exists?sauber(n.data()):null;CL.ready=true;
-        if(d&&further(d,S)){S={...S,...d,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};if(mode==='hub'&&!$('hub').hidden)hub();else save()}
+        const d=n.exists?sauber(n.data()):null;CL.ready=true;if(d)S.er={...d.er,...S.er};
+        if(d&&further(d,S)){S={...S,...d,er:S.er,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};if(mode==='hub'&&!$('hub').hidden)hub();else save()}
         else{if(d)S.best=Math.max(S.best,d.best||0);save();if((!S.seen||duellCode(false))&&mode==='hub'&&!$('hub').hidden)hub()}
         return;
       }
@@ -1494,10 +1565,11 @@ function nochmalLernen(){S.tip=0;WDH=true;shut();start('level',1)}
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
   const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick||KF.gast?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
-  if(HINW)hinweis(0);duellNeues();
+  if(HINW)hinweis(0);duellNeues();erfolgeSehen();
   if(KF.nick&&KF.nachricht)card('Nachricht der Spielleitung',KF.nachricht,[['Verstanden',()=>{KF.gelesen();shut()},M]]);
   else if((KF.gast||KF.nick)&&duellCode(false)&&(KF.gast||CL.ready)&&duellHub());
   else if((KF.gast||KF.nick)&&neuigkeit());
+  else if(!STILL&&ERFMELD.length&&erfolgMelden());
   else if((KF.gast||KF.nick)&&!STILL&&(neujahr()||ausbauHinweis()||tippZeigen()));
   else if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
   else if(!S.seen&&(KF.gast||KF.nick&&CL.ready)){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
@@ -1550,7 +1622,7 @@ function place(l){
 }
 function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','verlauf','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','erfolgseite','verlauf','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
@@ -1676,7 +1748,7 @@ $('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio
 for(const t of ['pointerup','click'])addEventListener(t,()=>{if(!AC||AC.state!=='running')audio()},true);
 $('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
 $('fight').onclick=()=>start('level');$('tomap').onclick=map;$('home').onclick=hub;$('tasks').onclick=tasks;$('land').addEventListener('click',e=>{const g=e.target.closest('[data-l]');if(g)place(+g.dataset.l)});$('siege').onclick=()=>start('endlos');
-addEventListener('resize',()=>{if(G)size()});duelleStart();size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
+addEventListener('resize',()=>{if(G)size()});duelleStart();erfolgeStart();size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
 </script>
 </body>
 </html>
