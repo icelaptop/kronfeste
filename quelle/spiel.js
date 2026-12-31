@@ -772,6 +772,7 @@ function lehre(i){
   const q=LEHRE[i];G.tut={i,x:q.x,halt:i<4,t:G.t};if(i===3)G.cool=0;$('tutt').textContent=q.t;$('tut').hidden=false;$('skill').classList.toggle('ruf',i===3);
 }
 function lehrer(){const u=G.tut,q=LEHRE[u.i];if(u.halt&&(q.x!=null?Math.abs(G.x-q.x)<.24:G.sk>0))u.halt=false;if(q.ok(G))lehre(u.i+1)}
+var ADR='kronfeste.vui.cool';
 /* Ergebnis als Bild. Die Burg darauf ist die eigene, der Link steht im Bild und im Text */
 async function bild(t,k,neu){
   frisch();
@@ -782,12 +783,12 @@ async function bild(t,k,neu){
     try{
       txt('Kronfeste',540,70,60,'#fff4e0');txt(num(t)+' Sekunden',540,192,148,'#ffc23d');txt(neu?'Neuer Rekord in der Belagerung!':'Belagerung gehalten',540,305,54);
       for(const [x,y,z] of [[250,905,1],[340,925,1],[740,925,1],[830,905,1],[430,940,1],[650,940,1]])q.drawImage(guard[z],x-55,y-100,110,120);q.drawImage(heroS[S.hero],540-85,775,170,193);
-      q.fillStyle='#3a1626';q.fillRect(0,950,1080,130);txt((KF.nick?KF.nick+', ':'')+num(k)+' Gegner besiegt',540,988,38);txt('Schaffst du mehr?  '+location.host,540,1042,46,'#ffc23d');
+      q.fillStyle='#3a1626';q.fillRect(0,950,1080,130);txt((KF.nick?KF.nick+', ':'')+num(k)+' Gegner besiegt',540,988,38);txt('Schaffst du mehr?  '+ADR,540,1042,46,'#ffc23d');
     }finally{c=alt}
   });
 }
 async function teilen(t,k,neu){
-  const text='Ich habe in Kronfeste eine Belagerung '+t+' Sekunden lang gehalten'+(neu?', mein neuer Rekord':'')+'. Schaffst du mehr?\n'+location.origin+'/',a=$('tpic'),b=$('ttext');
+  const text='Ich habe in Kronfeste eine Belagerung '+t+' Sekunden lang gehalten'+(neu?', mein neuer Rekord':'')+'. Schaffst du mehr?\n'+'https://'+ADR+'/',a=$('tpic'),b=$('ttext');
   $('tmsg').textContent='';$('tbild').removeAttribute('src');a.disabled=true;a.textContent='Bild wird erstellt …';b.textContent=navigator.share?'Nur Text mit Link teilen':'Text mit Link kopieren';$('teil').hidden=false;
   const los=async d=>{try{await navigator.share(d)}catch(e){if(e.name!=='AbortError')$('tmsg').textContent='Das Teilen hat hier nicht geklappt.'}};
   b.onclick=async()=>{if(navigator.share)return los({text});try{await navigator.clipboard.writeText(text);$('tmsg').textContent='Kopiert, du kannst es jetzt einfügen.'}catch(e){$('tmsg').textContent=text}};

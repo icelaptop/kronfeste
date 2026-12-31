@@ -1,6 +1,6 @@
 # Kronfeste
 
-Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe.
+Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe. Spielen: https://kronfeste.vui.cool
 
 ## Aufbau
 

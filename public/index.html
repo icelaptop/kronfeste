@@ -5,17 +5,49 @@
 <title>Kronfeste</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="description" content="Kronfeste: kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe.">
-<meta property="og:title" content="Kronfeste"><meta property="og:description" content="Burg ausbauen, Gebiete erobern, Belagerung überstehen. Kostenlos und ohne Werbung."><meta property="og:image" content="https://kronfeste.pages.dev/icon.png"><meta property="og:type" content="website">
+<meta property="og:title" content="Kronfeste"><meta property="og:description" content="Burg ausbauen, Gebiete erobern, Belagerung überstehen. Kostenlos und ohne Werbung."><meta property="og:image" content="https://kronfeste.vui.cool/icon.png"><meta property="og:type" content="website">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.13.1'; window.KF_MIN = '1.3.0';
+window.KF_VERSION = '1.14.0'; window.KF_MIN = '1.3.0';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
   betreiber: 'Martin Holas, Graz, Österreich',
   mail: 'info@icelaptop.tv'
 };
+/* Umzug auf die eigene Adresse. Browser speichern je Adresse getrennt, deshalb reist ein Gastspielstand im Teil hinter # mit.
+   Dieser Teil bleibt im Browser und wird an keinen Server geschickt. */
+(() => {
+  const ALT = 'kronfeste.pages.dev', NEU = 'https://kronfeste.vui.cool/', G = 'kronfeste_gast', S = 'kronfeste1_*gast', K = 'kronfeste_sitzung', V = 'kronfeste_version';
+  const pack = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), aus = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
+  const ls = localStorage;
+  try {
+    if (location.hostname === ALT) {
+      const sitzung = JSON.parse(ls.getItem(K) || 'null'), o = { v: ls.getItem(V) || '' }, los = () => location.replace(NEU + '#umzug=' + pack(o));
+      if (sitzung && sitzung.nick) {
+        /* Mit Konto erst gehen, wenn der letzte Stand sicher auf dem Server liegt. Die Anmeldung reist als Einmalcode mit, der eine Minute gilt */
+        o.n = sitzung.nick; let laeuft = false;
+        const C = window.KF_CONFIG, t = setInterval(async () => {
+          if (laeuft || typeof CL === 'undefined' || !CL.ready || CL.dirty || CL.busy || window.G) return; laeuft = true;
+          try {
+            const r = await fetch(C.url + '/rest/v1/rpc/kf_umzug', { method: 'POST', headers: { apikey: C.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: sitzung.token }) });
+            if (!r.ok) throw 0; const d = await r.json(); if (window.G || CL.dirty) { laeuft = false; return; }
+            if (d.code) o.c = d.code; clearInterval(t); los();
+          } catch (e) { setTimeout(() => { laeuft = false; }, 15000); }
+        }, 500);
+      } else { if (ls.getItem(G) === '1' && ls.getItem(S)) o.s = JSON.parse(ls.getItem(S)); if (o.s) los(); else location.replace(NEU); }
+    } else if (location.hash.startsWith('#umzug=')) {
+      const h = location.hash.slice(7); history.replaceState(null, '', location.pathname);
+      if (h.length < 12000 && !ls.getItem(K) && !ls.getItem(S)) {
+        const o = aus(h);
+        if (/^\d+\.\d+\.\d+$/.test(o.v)) ls.setItem(V, o.v);
+        if (o.s && typeof o.s === 'object' && !Array.isArray(o.s)) { ls.setItem(S, JSON.stringify(o.s)); ls.setItem(G, '1'); window.KF_UMZUG = {}; }
+        else if (/^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$/.test(o.n)) window.KF_UMZUG = { nick: o.n, code: /^[0-9a-f]{64}$/.test(o.c) ? o.c : '' };
+      }
+    }
+  } catch (e) {}
+})();
 /* Kronfeste online: Anmeldung, Spielstand und Highscore über Supabase */
 (() => {
   const C = window.KF_CONFIG || {}, SK = 'kronfeste_sitzung', D = i => document.getElementById(i);
@@ -140,6 +172,10 @@ window.KF_CONFIG = {
     D('anlegen').onclick = KF.konto;
     D('gast').onclick = () => { D('login').hidden = true; if (KF.gast) return; KF.gast = true; try { localStorage.setItem(GK, '1'); } catch (e) {} hub(); };
     if (KF.gast) save(); else D('login').hidden = false;
+    if (!KF.gast && window.KF_UMZUG && KF_UMZUG.nick) { 
+      const neu = () => { D('nick').value = KF_UMZUG.nick; D('lmsg').textContent = 'Kronfeste ist umgezogen. Bitte melde dich hier einmal neu an, dein Spielstand ist schon da.'; D('reg').className = ''; D('anm').className = 'main'; };
+      if (!KF_UMZUG.code) neu(); else { D('lmsg').textContent = 'Einen Moment, deine Anmeldung zieht mit um …'; rpc('einziehen', { p_code: KF_UMZUG.code }).then(d => { if (!d.token) return neu(); localStorage.setItem(SK, JSON.stringify({ token: d.token, nick: d.nick })); location.reload(); }).catch(neu); }
+    }
     D('login').addEventListener('keydown', e => e.stopPropagation());
     let busy = false;
     const rein = (d, neu) => { const fertig = () => {
@@ -272,7 +308,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
   <label>Nickname<input id="nick" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
   <label>Passwort (mindestens 8 Zeichen)<input id="pw" type="password" maxlength="72" autocomplete="current-password"></label>
   <p id="uebern" hidden>Beim Registrieren wird dein Gast-Spielstand übernommen.</p><p id="lmsg" role="status"></p>
-  <button type="button" class="main" id="reg">Neu registrieren</button><button>Anmelden</button><button type="button" id="gast">Als Gast spielen</button><button type="button" class="link" id="vergessen">Passwort vergessen?</button><p><a href="recht.html">Impressum und Datenschutz</a></p></form><form id="rform" hidden><h2>Neues Passwort setzen</h2><label>Nickname<input id="rn" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label><label>Wiederherstellungscode<input id="rc" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="rp" type="password" maxlength="72" autocomplete="new-password"></label><p id="rmsg" role="status"></p><button class="main">Passwort setzen</button><button type="button" class="link" id="rback">Zurück</button></form></div>
+  <button type="button" class="main" id="reg">Neu registrieren</button><button id="anm">Anmelden</button><button type="button" id="gast">Als Gast spielen</button><button type="button" class="link" id="vergessen">Passwort vergessen?</button><p><a href="recht.html">Impressum und Datenschutz</a></p></form><form id="rform" hidden><h2>Neues Passwort setzen</h2><label>Nickname<input id="rn" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label><label>Wiederherstellungscode<input id="rc" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="rp" type="password" maxlength="72" autocomplete="new-password"></label><p id="rmsg" role="status"></p><button class="main">Passwort setzen</button><button type="button" class="link" id="rback">Zurück</button></form></div>
 
 <div id="codebox" hidden><div><h2>Dein Wiederherstellungscode</h2><p>Heb ihn gut auf. Nur damit kommst du bei vergessenem Passwort wieder in dein Konto. Er wird nur jetzt angezeigt.</p><p id="codetxt"></p><button id="codecp">Kopieren</button><button class="main" id="codeok">Ich habe ihn notiert</button></div></div>
 
@@ -311,6 +347,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.14.0','Neue Adresse',['Kronfeste ist jetzt unter kronfeste.vui.cool zu Hause. Die alte Adresse leitet dich automatisch weiter, dein Spielstand kommt mit.']],
   ['1.13.1','Neujahrsdrache',['Bis zum 2. Jänner zieht ein Drache über der Burg seine Runden, mit einem Gruß im Schlepptau.']],
   ['1.12.1','Unsichtbare Figuren behoben',['Nach einer längeren Pause konnten Fässer, Soldaten und Gegner unsichtbar sein. Das ist behoben, danke für die Meldung!']],
   ['1.12.0','Silvester auf der Kronfeste',['Vom 31. Dezember bis zum 2. Jänner steigt über Burg und Schlachtfeld ein Feuerwerk auf. In den Einstellungen und in der Pause kannst du es an diesen Tagen abschalten.']],
@@ -1306,6 +1343,7 @@ function lehre(i){
   const q=LEHRE[i];G.tut={i,x:q.x,halt:i<4,t:G.t};if(i===3)G.cool=0;$('tutt').textContent=q.t;$('tut').hidden=false;$('skill').classList.toggle('ruf',i===3);
 }
 function lehrer(){const u=G.tut,q=LEHRE[u.i];if(u.halt&&(q.x!=null?Math.abs(G.x-q.x)<.24:G.sk>0))u.halt=false;if(q.ok(G))lehre(u.i+1)}
+var ADR='kronfeste.vui.cool';
 /* Ergebnis als Bild. Die Burg darauf ist die eigene, der Link steht im Bild und im Text */
 async function bild(t,k,neu){
   frisch();
@@ -1316,12 +1354,12 @@ async function bild(t,k,neu){
     try{
       txt('Kronfeste',540,70,60,'#fff4e0');txt(num(t)+' Sekunden',540,192,148,'#ffc23d');txt(neu?'Neuer Rekord in der Belagerung!':'Belagerung gehalten',540,305,54);
       for(const [x,y,z] of [[250,905,1],[340,925,1],[740,925,1],[830,905,1],[430,940,1],[650,940,1]])q.drawImage(guard[z],x-55,y-100,110,120);q.drawImage(heroS[S.hero],540-85,775,170,193);
-      q.fillStyle='#3a1626';q.fillRect(0,950,1080,130);txt((KF.nick?KF.nick+', ':'')+num(k)+' Gegner besiegt',540,988,38);txt('Schaffst du mehr?  '+location.host,540,1042,46,'#ffc23d');
+      q.fillStyle='#3a1626';q.fillRect(0,950,1080,130);txt((KF.nick?KF.nick+', ':'')+num(k)+' Gegner besiegt',540,988,38);txt('Schaffst du mehr?  '+ADR,540,1042,46,'#ffc23d');
     }finally{c=alt}
   });
 }
 async function teilen(t,k,neu){
-  const text='Ich habe in Kronfeste eine Belagerung '+t+' Sekunden lang gehalten'+(neu?', mein neuer Rekord':'')+'. Schaffst du mehr?\n'+location.origin+'/',a=$('tpic'),b=$('ttext');
+  const text='Ich habe in Kronfeste eine Belagerung '+t+' Sekunden lang gehalten'+(neu?', mein neuer Rekord':'')+'. Schaffst du mehr?\n'+'https://'+ADR+'/',a=$('tpic'),b=$('ttext');
   $('tmsg').textContent='';$('tbild').removeAttribute('src');a.disabled=true;a.textContent='Bild wird erstellt …';b.textContent=navigator.share?'Nur Text mit Link teilen':'Text mit Link kopieren';$('teil').hidden=false;
   const los=async d=>{try{await navigator.share(d)}catch(e){if(e.name!=='AbortError')$('tmsg').textContent='Das Teilen hat hier nicht geklappt.'}};
   b.onclick=async()=>{if(navigator.share)return los({text});try{await navigator.clipboard.writeText(text);$('tmsg').textContent='Kopiert, du kannst es jetzt einfügen.'}catch(e){$('tmsg').textContent=text}};

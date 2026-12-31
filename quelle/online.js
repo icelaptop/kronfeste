@@ -122,6 +122,10 @@
     D('anlegen').onclick = KF.konto;
     D('gast').onclick = () => { D('login').hidden = true; if (KF.gast) return; KF.gast = true; try { localStorage.setItem(GK, '1'); } catch (e) {} hub(); };
     if (KF.gast) save(); else D('login').hidden = false;
+    if (!KF.gast && window.KF_UMZUG && KF_UMZUG.nick) { 
+      const neu = () => { D('nick').value = KF_UMZUG.nick; D('lmsg').textContent = 'Kronfeste ist umgezogen. Bitte melde dich hier einmal neu an, dein Spielstand ist schon da.'; D('reg').className = ''; D('anm').className = 'main'; };
+      if (!KF_UMZUG.code) neu(); else { D('lmsg').textContent = 'Einen Moment, deine Anmeldung zieht mit um …'; rpc('einziehen', { p_code: KF_UMZUG.code }).then(d => { if (!d.token) return neu(); localStorage.setItem(SK, JSON.stringify({ token: d.token, nick: d.nick })); location.reload(); }).catch(neu); }
+    }
     D('login').addEventListener('keydown', e => e.stopPropagation());
     let busy = false;
     const rein = (d, neu) => { const fertig = () => {

@@ -1046,3 +1046,30 @@ begin
   return json_build_object('neu',neu,'platz',platz,'woche',wplatz);
 end $$;
 notify pgrst, 'reload schema';
+
+-- Umzug auf die eigene Adresse: Einmalcode statt Sitzungsschlüssel in der Weiterleitung, gilt eine Minute und nur einmal
+create table if not exists kf.umzug(hash bytea primary key, spieler bigint not null references kf.spieler on delete cascade, bis timestamptz not null);
+create index if not exists umzug_spieler on kf.umzug(spieler);
+alter table kf.umzug enable row level security;
+create or replace function public.kf_umzug(p_token text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); t text := encode(extensions.gen_random_bytes(32),'hex');
+begin
+  if i is null then return json_build_object('fehler','abgelaufen'); end if;
+  delete from kf.umzug where bis < now() or spieler=i;
+  insert into kf.umzug values(extensions.digest(t,'sha256'), i, now()+interval '1 minute');
+  return json_build_object('code',t);
+end $$;
+create or replace function public.kf_einziehen(p_code text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint; n text;
+begin
+  delete from kf.umzug where hash=extensions.digest(coalesce(p_code,''),'sha256') and bis > now() returning spieler into i;
+  if i is null then return json_build_object('fehler','abgelaufen'); end if;
+  select nick into n from kf.spieler where id=i;
+  return json_build_object('token',kf.neue_sitzung(i),'nick',n);
+end $$;
+revoke all on kf.umzug from public, anon, authenticated;
+revoke execute on function public.kf_umzug(text), public.kf_einziehen(text) from public;
+grant execute on function public.kf_umzug(text), public.kf_einziehen(text) to anon, authenticated;
+notify pgrst, 'reload schema';

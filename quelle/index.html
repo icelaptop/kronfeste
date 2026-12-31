@@ -5,10 +5,10 @@
 <title>Kronfeste</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="description" content="Kronfeste: kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe.">
-<meta property="og:title" content="Kronfeste"><meta property="og:description" content="Burg ausbauen, Gebiete erobern, Belagerung überstehen. Kostenlos und ohne Werbung."><meta property="og:image" content="https://kronfeste.pages.dev/icon.png"><meta property="og:type" content="website">
+<meta property="og:title" content="Kronfeste"><meta property="og:description" content="Burg ausbauen, Gebiete erobern, Belagerung überstehen. Kostenlos und ohne Werbung."><meta property="og:image" content="https://kronfeste.vui.cool/icon.png"><meta property="og:type" content="website">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
-<script src="version.js"></script><script src="config.js"></script><script src="online.js"></script>
+<script src="version.js"></script><script src="config.js"></script><script src="umzug.js"></script><script src="online.js"></script>
 <style>
 :root{--ink:#3a1626;--wine:#7c1f3c;--gold:#ffc23d;--paper:#fff4e0;--sand:#f3d9b1}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -117,7 +117,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
   <label>Nickname<input id="nick" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
   <label>Passwort (mindestens 8 Zeichen)<input id="pw" type="password" maxlength="72" autocomplete="current-password"></label>
   <p id="uebern" hidden>Beim Registrieren wird dein Gast-Spielstand übernommen.</p><p id="lmsg" role="status"></p>
-  <button type="button" class="main" id="reg">Neu registrieren</button><button>Anmelden</button><button type="button" id="gast">Als Gast spielen</button><button type="button" class="link" id="vergessen">Passwort vergessen?</button><p><a href="recht.html">Impressum und Datenschutz</a></p></form><form id="rform" hidden><h2>Neues Passwort setzen</h2><label>Nickname<input id="rn" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label><label>Wiederherstellungscode<input id="rc" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="rp" type="password" maxlength="72" autocomplete="new-password"></label><p id="rmsg" role="status"></p><button class="main">Passwort setzen</button><button type="button" class="link" id="rback">Zurück</button></form></div>
+  <button type="button" class="main" id="reg">Neu registrieren</button><button id="anm">Anmelden</button><button type="button" id="gast">Als Gast spielen</button><button type="button" class="link" id="vergessen">Passwort vergessen?</button><p><a href="recht.html">Impressum und Datenschutz</a></p></form><form id="rform" hidden><h2>Neues Passwort setzen</h2><label>Nickname<input id="rn" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false"></label><label>Wiederherstellungscode<input id="rc" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="rp" type="password" maxlength="72" autocomplete="new-password"></label><p id="rmsg" role="status"></p><button class="main">Passwort setzen</button><button type="button" class="link" id="rback">Zurück</button></form></div>
 
 <div id="codebox" hidden><div><h2>Dein Wiederherstellungscode</h2><p>Heb ihn gut auf. Nur damit kommst du bei vergessenem Passwort wieder in dein Konto. Er wird nur jetzt angezeigt.</p><p id="codetxt"></p><button id="codecp">Kopieren</button><button class="main" id="codeok">Ich habe ihn notiert</button></div></div>
 
