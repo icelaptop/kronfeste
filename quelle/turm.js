@@ -116,7 +116,24 @@ async function tage(){
   card('Heute','Alle spielen unter denselben Bedingungen, deine Burg zählt hier nicht. Morgen gibt es neue Aufgaben.'+(sieger?' Gestern vorn: '+sieger+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[
     ['Turm des Tages',()=>turmStart(true),{main:1,sub:m.turm?'Dein Bestes: '+m.turm.wert+' Züge, Kraft '+num(m.turm.neben):'Besiege den Boss in möglichst wenigen Zügen'}],
     ['Tagesschlacht',()=>tagesschlacht(p),{main:1,off:v>=3,sub:HERO[p.hero].n+', '+p.n+'. '+(m.schlacht&&m.schlacht.wert?'Dein Bestes: '+m.schlacht.wert+' s. ':'')+(KF.nick?v>=3?'Heute schon 3-mal gespielt':'Noch '+(3-v)+' von 3 Versuchen':'')}],
+    ['Wochenprüfung',()=>pruefung(),{sub:'Gleiche Burg für alle, die ganze Woche lang'}],
     ['Rangliste Turm',()=>{shut();KF.board('turm')},{half:1}],['Rangliste Schlacht',()=>{shut();KF.board('schlacht')},{half:1}],['Schließen',shut]]);
+}
+/* Wochenprüfung: gleiche Burg für alle, die Regel der Woche kommt vom Server */
+function wochenPlan(w){const a=w.ks.map(k=>REGEL.find(r=>r.k===k)).filter(Boolean);return{hero:w.held,th:w.th,ks:w.ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length,woche:w.montag}}
+async function pruefung(){
+  card('Wochenprüfung','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.pruefungHolen()}catch(e){d=null}
+  if($('ti').textContent!=='Wochenprüfung'||$('veil').hidden)return;
+  if(!d||!d.regel){$('tx').textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  const p=wochenPlan(d.regel),m=d.meine||{};
+  card('Wochenprüfung','Diese Woche: '+p.n+'. '+p.d+'. Alle kämpfen mit '+HERO[p.hero].n+' und derselben Burg, deine Ausbauten zählen hier nicht. Du hast bis Sonntag um Mitternacht beliebig viele Versuche, der beste zählt.'+(m.wert?' Dein Bestes: '+m.wert+' s, Platz '+m.platz+' von '+d.dabei+'.':d.dabei?' Schon dabei: '+num(d.dabei)+'.':'')+(d.sieger?' Letzte Woche hat '+d.sieger+' gewonnen und trägt die Krone.':' Wer gewinnt, trägt nächste Woche eine Krone.')+(KF.nick?'':' Für die Rangliste brauchst du ein Konto.'),
+    [['Los geht’s',()=>pruefungLos(p),M],['Rangliste',()=>{shut();KF.board('pruefung')},{half:1}],['Schließen',shut,{half:1}]]);
+}
+async function pruefungLos(p){
+  if(KF.muss)return start('endlos');audio();let l=null;
+  if(KF.nick){card('Wochenprüfung','Wird vorbereitet …',[]);let d;try{d=await KF.pruefungStart()}catch(e){d=null}
+    if(!d||d.fehler||!d.lauf){card('Wochenprüfung','Keine Verbindung zum Server. Bitte versuch es später nochmal.',[['Schließen',shut,M]]);return}l=d.lauf}
+  start('endlos',0,{...p,b:TB,lauf:l});
 }
 async function tagesschlacht(p){
   if(KF.muss)return start('endlos');audio();let l=null;

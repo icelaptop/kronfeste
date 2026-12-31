@@ -26,7 +26,7 @@
     const t = el('div', null, 'taten');
     t.append(knopf('Nachricht schicken', () => { const f = el('textarea'); f.maxLength = 400; f.rows = 5; f.value = s.nachricht || ''; f.setAttribute('aria-label', 'Nachricht'); frage('Nachricht an ' + s.nick, 'Erscheint beim nächsten Besuch in der Burg. Leer lassen, um eine wartende Nachricht zurückzunehmen.', f, () => tun('nachricht', s.id, f.value)); }));
     t.append(knopf('Zurücksetzen', () => { const f = el('select'); f.setAttribute('aria-label', 'Sicherung'); for (const x of D.sicherungen) { const o = el('option', zeit(x.am) + (x.art === 'nacht' ? ' (nächtlich)' : '')); o.value = x.am; f.append(o); } if (!f.options.length) return sag('Es gibt noch keine Sicherung.', true); frage(s.nick + ' zurücksetzen', 'Spielstand, Ausbauten, Gebiete und Rekord kommen aus dieser Sicherung. Der jetzige Stand wird vorher gesichert.', f, () => tun('zurueck', s.id, f.value)); }));
-    if (s.rekord) t.append(knopf('Rekord entfernen', () => frage('Rekord von ' + s.nick + ' entfernen', 'Der Rekord von ' + s.rekord + ' s verschwindet aus dem Highscore und der Wochenwertung.', null, () => tun('rekord', s.id))));
+    if (s.rekord) t.append(knopf('Rekord entfernen', () => frage('Rekord von ' + s.nick + ' entfernen', 'Der Rekord von ' + s.rekord + ' s verschwindet aus dem Highscore, der Wochenwertung und der Wochenprüfung.', null, () => tun('rekord', s.id))));
     if (s.markiert) t.append(knopf('Markierung löschen', () => frage('Markierung löschen', s.nick + ' gilt danach nicht mehr als auffällig: ' + s.markiert, null, () => tun('markierung', s.id))));
     k.append(t); return k;
   }

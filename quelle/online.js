@@ -28,6 +28,8 @@
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
     tagHolen: () => rpc('tag', T()),
     tagStart: () => rpc('start', { ...T(), p_art: 'tag' }),
+    pruefungHolen: () => rpc('pruefung', T()),
+    pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
     async turm(weg, tag) {
       if (!KF.nick) return 'Für die Rangliste brauchst du ein Konto.';
       try { const d = await rpc('turm', { ...T(), p_tag: tag, p_zuege: weg }); return d.fehler ? d.fehler === 'vorbei' ? 'Inzwischen gibt es einen neuen Tagesturm, dieser zählt nicht mehr.' : 'Die Lösung wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; } catch (e) { return 'Keine Verbindung, das Ergebnis wurde nicht übertragen.'; }
@@ -60,7 +62,7 @@
       await Promise.race([g.kette, new Promise(r => setTimeout(r, 4000))]);
       const id = await g.lauf; if (!id) return 'Ohne Verbindung gestartet, zählt nicht für den Highscore.';
       for (let i = 0; i < 3; i++) {
-        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t, p_kills: g.kills }); if (g.tag) return d.fehler ? d.fehler === 'vorbei' ? 'Der Tag ist um, das Ergebnis zählt nicht mehr.' : 'Das Ergebnis wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '. Diese Woche Platz ' + d.woche + '.'; }
+        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t, p_kills: g.kills }); if (g.tag && g.tag.woche) return d.fehler ? d.fehler === 'vorbei' ? 'Die Woche ist um, das Ergebnis zählt nicht mehr.' : 'Das Ergebnis wurde nicht gewertet.' : (d.neu ? 'Damit bist du diese Woche auf ' : 'Dein bester Lauf bleibt auf ') + 'Platz ' + d.platz + '.'; if (g.tag) return d.fehler ? d.fehler === 'vorbei' ? 'Der Tag ist um, das Ergebnis zählt nicht mehr.' : 'Das Ergebnis wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '. Diese Woche Platz ' + d.woche + '.'; }
         catch (e) { await new Promise(r => setTimeout(r, 1500)); }
       }
       return 'Keine Verbindung, der Highscore wurde nicht übertragen.';
@@ -90,16 +92,17 @@
     melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Spielversion, Gebiet, Browser und Bildschirmgröße' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
     lage() { return ['v' + KF_VERSION, 'Gebiet ' + S.L, G ? (G.mode === 'level' ? 'Angriff ' + G.L : 'Belagerung') + ' ' + Math.floor(G.t) + ' s' : 'Burg', innerWidth + 'x' + innerHeight, navigator.userAgent.slice(0, 200)].concat(FEHLER).join(' | ').slice(0, 800); },
     async board(art) {
-      const TABS = { gesamt: 'tg', woche: 'tw', turm: 'tt', schlacht: 'ts' }, tages = art === 'turm' || art === 'schlacht'; for (const k in TABS) D(TABS[k]).className = k === art ? 'main' : ''; KF.tab = art;
-      D('thr').textContent = ''; for (const x of ['Platz', 'Spieler'].concat(art === 'turm' ? ['Züge', 'Kraft'] : art === 'schlacht' ? ['Zeit', 'Besiegt'] : ['Zeit', 'Gebiete', 'Sterne'])) { const th = document.createElement('th'); th.textContent = x; D('thr').append(th); }
+      const TABS = { gesamt: 'tg', woche: 'tw', pruefung: 'tp', turm: 'tt', schlacht: 'ts' }, pr = art === 'pruefung', tages = pr || art === 'turm' || art === 'schlacht'; D('pspiel').hidden = !pr; for (const k in TABS) D(TABS[k]).className = k === art ? 'main' : ''; KF.tab = art;
+      D('thr').textContent = ''; for (const x of ['Platz', 'Spieler'].concat(art === 'turm' ? ['Züge', 'Kraft'] : pr || art === 'schlacht' ? ['Zeit', 'Besiegt'] : ['Zeit', 'Gebiete', 'Sterne'])) { const th = document.createElement('th'); th.textContent = x; D('thr').append(th); }
       D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
       try {
-        let L = (await rpc('rangliste', { ...T(), p_art: art })).liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
+        const A = await rpc('rangliste', { ...T(), p_art: art }); let L = A.liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
         for (const p of L) {
           const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
-          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); } else td.textContent = v; tr.append(td); }
+          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (p.krone) { const c = document.createElement('i'); c.className = 'krone'; c.title = 'Sieger der letzten Wochenprüfung'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', c.title); k.append(c); } if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); } else td.textContent = v; tr.append(td); }
           D('rows').append(tr);
         }
+        if (pr) { const w = wochenPlan(A.regel); D('bi').textContent = w.n + ' mit ' + HERO[w.hero].n + '. Gleiche Burg für alle, endet Sonntag um Mitternacht.' + (L.length ? '' : ' Noch niemand dabei. Hol dir den ersten Platz!'); return; }
         D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Turm des Tages, wenigste Züge zuerst' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
     },
@@ -113,7 +116,7 @@
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn'], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
-        D('skheld').textContent = d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '';
+        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : ''].filter(Boolean).join('. ');
       } catch (e) { D('skrang').textContent = MSG.netz; }
     }
   };
@@ -130,7 +133,7 @@
       catch (x) { D('mmsg').textContent = MSG.netz + ' Dein Text bleibt hier stehen.'; }
       D('msend').disabled = false;
     };
-    D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche'); D('tt').onclick = () => KF.board('turm'); D('ts').onclick = () => KF.board('schlacht');
+    D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche'); D('tt').onclick = () => KF.board('turm'); D('ts').onclick = () => KF.board('schlacht'); D('tp').onclick = () => KF.board('pruefung'); D('pspiel').onclick = () => { heim(); pruefung(); };
     D('upd').onclick = KF.laden; KF.zeige(); KF.pruefen(true); setInterval(() => KF.pruefen(), 300000);
     const zeigCode = (c, f) => { D('codebox').hidden = false; D('codetxt').textContent = c; D('codeok').onclick = () => { D('codebox').hidden = true; f(); }; };
     D('codecp').onclick = async () => { try { await navigator.clipboard.writeText(D('codetxt').textContent); D('codecp').textContent = 'Kopiert'; } catch (e) { D('codecp').textContent = 'Bitte abschreiben'; } };

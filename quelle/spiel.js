@@ -865,7 +865,7 @@ function finish(){
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+(h?' Am meisten hilft dir jetzt '+{kas:'die Kaserne',schm:'die Schmiede',sch:'der Schießstand',burg:'eine größere Burg'}[h]+'.':S.L>1?' Mehr Gold bekommst du auch, wenn du ein erobertes Gebiet wiederholst.':'')+up,h?[[BLD[h].n+' ausbauen',()=>{heim();build(h)},M],['Nochmal angreifen',again],['Zur Burg',hub]]:[['Zur Burg',hub,M],['Nochmal angreifen',again]]);
   }else{
     const t=Math.floor(g.t),r=!g.tag&&t>S.best;if(r)S.best=t;save();
-    card(g.tag?'Tagesschlacht vorbei':r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{heim();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
+    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{heim();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
@@ -877,7 +877,7 @@ function uhr(){
 }
 function hud(){
   uhr();
-  const a=G.mode==='level'?area(G.L):(G.tag?'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
+  const a=G.mode==='level'?area(G.L):(G.tag?G.tag.woche?'Wochenprüfung ':'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
   const r=G.tag||(G.mode==='level'?regel(G.L):null);$('regel').hidden=!r;$('battle').classList.toggle('mitregel',!!r);if(r)$('regel').textContent=(r.z>1?'':'Sonderregel ')+r.n;
   if(a+b!==hudT){hudT=a+b;$('lv').textContent=a;$('st').textContent=b}
   $('fill').style.width=(G.mode==='level'?(f?clamp(f.hp/f.max,0,1):clamp(G.t/BOSS[2],0,1)):(G.t%18)/18)*100+'%';
@@ -913,7 +913,7 @@ for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&
 cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pageshow',e=>{if(e.persisted)VERL=true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
-function extra(t){if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
+function extra(t){if(S.L<6&&t==='tag')return pruefung();if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
 $('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}

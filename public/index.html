@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.16.2'; window.KF_MIN = '1.16.2';
+window.KF_VERSION = '1.17.0'; window.KF_MIN = '1.16.2';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -78,6 +78,8 @@ window.KF_CONFIG = {
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
     tagHolen: () => rpc('tag', T()),
     tagStart: () => rpc('start', { ...T(), p_art: 'tag' }),
+    pruefungHolen: () => rpc('pruefung', T()),
+    pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
     async turm(weg, tag) {
       if (!KF.nick) return 'Für die Rangliste brauchst du ein Konto.';
       try { const d = await rpc('turm', { ...T(), p_tag: tag, p_zuege: weg }); return d.fehler ? d.fehler === 'vorbei' ? 'Inzwischen gibt es einen neuen Tagesturm, dieser zählt nicht mehr.' : 'Die Lösung wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; } catch (e) { return 'Keine Verbindung, das Ergebnis wurde nicht übertragen.'; }
@@ -110,7 +112,7 @@ window.KF_CONFIG = {
       await Promise.race([g.kette, new Promise(r => setTimeout(r, 4000))]);
       const id = await g.lauf; if (!id) return 'Ohne Verbindung gestartet, zählt nicht für den Highscore.';
       for (let i = 0; i < 3; i++) {
-        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t, p_kills: g.kills }); if (g.tag) return d.fehler ? d.fehler === 'vorbei' ? 'Der Tag ist um, das Ergebnis zählt nicht mehr.' : 'Das Ergebnis wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '. Diese Woche Platz ' + d.woche + '.'; }
+        try { const d = await rpc('ende', { ...T(), p_lauf: id, p_sek: t, p_kills: g.kills }); if (g.tag && g.tag.woche) return d.fehler ? d.fehler === 'vorbei' ? 'Die Woche ist um, das Ergebnis zählt nicht mehr.' : 'Das Ergebnis wurde nicht gewertet.' : (d.neu ? 'Damit bist du diese Woche auf ' : 'Dein bester Lauf bleibt auf ') + 'Platz ' + d.platz + '.'; if (g.tag) return d.fehler ? d.fehler === 'vorbei' ? 'Der Tag ist um, das Ergebnis zählt nicht mehr.' : 'Das Ergebnis wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; return d.fehler ? 'Der Highscore wurde nicht gewertet.' : (d.neu ? 'Neu im Highscore, ' : 'Im Highscore bleibst du auf ') + 'Platz ' + d.platz + '. Diese Woche Platz ' + d.woche + '.'; }
         catch (e) { await new Promise(r => setTimeout(r, 1500)); }
       }
       return 'Keine Verbindung, der Highscore wurde nicht übertragen.';
@@ -140,16 +142,17 @@ window.KF_CONFIG = {
     melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Spielversion, Gebiet, Browser und Bildschirmgröße' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
     lage() { return ['v' + KF_VERSION, 'Gebiet ' + S.L, G ? (G.mode === 'level' ? 'Angriff ' + G.L : 'Belagerung') + ' ' + Math.floor(G.t) + ' s' : 'Burg', innerWidth + 'x' + innerHeight, navigator.userAgent.slice(0, 200)].concat(FEHLER).join(' | ').slice(0, 800); },
     async board(art) {
-      const TABS = { gesamt: 'tg', woche: 'tw', turm: 'tt', schlacht: 'ts' }, tages = art === 'turm' || art === 'schlacht'; for (const k in TABS) D(TABS[k]).className = k === art ? 'main' : ''; KF.tab = art;
-      D('thr').textContent = ''; for (const x of ['Platz', 'Spieler'].concat(art === 'turm' ? ['Züge', 'Kraft'] : art === 'schlacht' ? ['Zeit', 'Besiegt'] : ['Zeit', 'Gebiete', 'Sterne'])) { const th = document.createElement('th'); th.textContent = x; D('thr').append(th); }
+      const TABS = { gesamt: 'tg', woche: 'tw', pruefung: 'tp', turm: 'tt', schlacht: 'ts' }, pr = art === 'pruefung', tages = pr || art === 'turm' || art === 'schlacht'; D('pspiel').hidden = !pr; for (const k in TABS) D(TABS[k]).className = k === art ? 'main' : ''; KF.tab = art;
+      D('thr').textContent = ''; for (const x of ['Platz', 'Spieler'].concat(art === 'turm' ? ['Züge', 'Kraft'] : pr || art === 'schlacht' ? ['Zeit', 'Besiegt'] : ['Zeit', 'Gebiete', 'Sterne'])) { const th = document.createElement('th'); th.textContent = x; D('thr').append(th); }
       D('board').hidden = false; D('hub').hidden = true; D('bi').textContent = 'Wird geladen …'; D('rows').textContent = '';
       try {
-        let L = (await rpc('rangliste', { ...T(), p_art: art })).liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
+        const A = await rpc('rangliste', { ...T(), p_art: art }); let L = A.liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
         for (const p of L) {
           const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
-          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); } else td.textContent = v; tr.append(td); }
+          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (p.krone) { const c = document.createElement('i'); c.className = 'krone'; c.title = 'Sieger der letzten Wochenprüfung'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', c.title); k.append(c); } if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); } else td.textContent = v; tr.append(td); }
           D('rows').append(tr);
         }
+        if (pr) { const w = wochenPlan(A.regel); D('bi').textContent = w.n + ' mit ' + HERO[w.hero].n + '. Gleiche Burg für alle, endet Sonntag um Mitternacht.' + (L.length ? '' : ' Noch niemand dabei. Hol dir den ersten Platz!'); return; }
         D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Turm des Tages, wenigste Züge zuerst' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
     },
@@ -163,7 +166,7 @@ window.KF_CONFIG = {
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn'], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
-        D('skheld').textContent = d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '';
+        D('skheld').textContent = [d.held >= 0 && HERO[d.held] ? 'Lieblingsheld: ' + HERO[d.held].n : '', d.siege ? 'Wochensiege: ' + d.siege : ''].filter(Boolean).join('. ');
       } catch (e) { D('skrang').textContent = MSG.netz; }
     }
   };
@@ -180,7 +183,7 @@ window.KF_CONFIG = {
       catch (x) { D('mmsg').textContent = MSG.netz + ' Dein Text bleibt hier stehen.'; }
       D('msend').disabled = false;
     };
-    D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche'); D('tt').onclick = () => KF.board('turm'); D('ts').onclick = () => KF.board('schlacht');
+    D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche'); D('tt').onclick = () => KF.board('turm'); D('ts').onclick = () => KF.board('schlacht'); D('tp').onclick = () => KF.board('pruefung'); D('pspiel').onclick = () => { heim(); pruefung(); };
     D('upd').onclick = KF.laden; KF.zeige(); KF.pruefen(true); setInterval(() => KF.pruefen(), 300000);
     const zeigCode = (c, f) => { D('codebox').hidden = false; D('codetxt').textContent = c; D('codeok').onclick = () => { D('codebox').hidden = true; f(); }; };
     D('codecp').onclick = async () => { try { await navigator.clipboard.writeText(D('codetxt').textContent); D('codecp').textContent = 'Kopiert'; } catch (e) { D('codecp').textContent = 'Bitte abschreiben'; } };
@@ -324,14 +327,14 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #board table{width:100%;border-collapse:collapse}#board th{text-align:left;font-size:13px;padding:4px 6px}#board td{padding:11px 6px;background:var(--paper);border-bottom:3px solid #f6d3a0;overflow-wrap:anywhere}
 #board td:first-child{font-family:"Lilita One";border-radius:10px 0 0 10px;width:40px;padding-left:10px}#board td.lang{font-size:14px;line-height:1.2}@media(max-width:350px){#board td{font-size:14px;padding-inline:4px}#board td.lang{font-size:12.5px}}#board td:last-child{border-radius:0 10px 10px 0}#board :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap}
 #board tr:nth-child(-n+3) td:first-child{background:var(--gold)}#board .ich td{background:var(--wine)!important;color:#fff}
-#tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}#acc{display:grid;gap:10px}#acc p{margin:0}#acc>div{display:flex;gap:10px;flex-wrap:wrap}#acc a,#login a{color:var(--wine)}#del,#pwf,#cf{display:grid;gap:8px}#codebox{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#3a1626b0}#codebox div{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;display:grid;gap:12px;text-align:center}#codebox h2{margin:0;font-size:28px;line-height:1.1}#codebox p{margin:0}#codetxt{font:800 clamp(16px,4.9vw,21px) ui-monospace,Menlo,Consolas,monospace;background:#fff;border:2px dashed var(--wine);border-radius:12px;padding:12px 4px;user-select:all;-webkit-user-select:all}.link{background:none;min-height:40px;font:600 16px Nunito,sans-serif;text-decoration:underline;color:var(--wine)}
+#tp{grid-column:span 2}#pspiel{width:100%;margin-bottom:12px}#board .krone{flex:none;width:22px;height:17px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 34'%3E%3Cpath d='M4 30L1 8l12 9L22 2l9 15 12-9-3 22z' fill='%23ffc23d' stroke='%233a1626' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}#tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}#acc{display:grid;gap:10px}#acc p{margin:0}#acc>div{display:flex;gap:10px;flex-wrap:wrap}#acc a,#login a{color:var(--wine)}#del,#pwf,#cf{display:grid;gap:8px}#codebox{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#3a1626b0}#codebox div{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;display:grid;gap:12px;text-align:center}#codebox h2{margin:0;font-size:28px;line-height:1.1}#codebox p{margin:0}#codetxt{font:800 clamp(16px,4.9vw,21px) ui-monospace,Menlo,Consolas,monospace;background:#fff;border:2px dashed var(--wine);border-radius:12px;padding:12px 4px;user-select:all;-webkit-user-select:all}.link{background:none;min-height:40px;font:600 16px Nunito,sans-serif;text-decoration:underline;color:var(--wine)}
 #login{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a162640;overflow:auto}
 #lform,#rform{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}
 #lform h2,#rform h2{font-size:32px;line-height:1.05;margin:0;text-align:center}#lform p,#rform p{margin:0}#lmsg:not(:empty),#rmsg:not(:empty),#cmsg:not(:empty),#dmsg:not(:empty){color:#a3262f}
 label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;min-height:48px;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:#fff;color:var(--ink);width:100%;user-select:text;-webkit-user-select:text}
 </style>
 <div id="board" hidden><header><div><h2>Highscore</h2><p id="bi"></p></div><button id="bback">Zur Burg</button></header><main>
-  <div id="tabs"><button id="tg" class="main">Gesamt</button><button id="tw">Diese Woche</button><button id="tt">Turm heute</button><button id="ts">Schlacht heute</button></div>
+  <div id="tabs"><button id="tg" class="main">Gesamt</button><button id="tw">Diese Woche</button><button id="tp">Wochenprüfung</button><button id="tt">Turm heute</button><button id="ts">Schlacht heute</button></div><button id="pspiel" class="main" hidden>Wochenprüfung spielen</button>
   <table><thead><tr id="thr"></tr></thead><tbody id="rows"></tbody></table>
 </main></div>
 <div id="login" hidden><form id="lform"><h2>Willkommen in der Kronfeste</h2><p>Mit Konto kommst du in den Highscore und spielst auf jedem Gerät weiter. Als Gast kannst du sofort loslegen.</p>
@@ -380,6 +383,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.17.0','Wochenprüfung',['Alle kämpfen mit derselben Burg und demselben Helden, jede Woche unter einer anderen Regel. Deine Ausbauten zählen nicht, nur dein Können.','Du hast bis Sonntag um Mitternacht beliebig viele Versuche. Wer gewinnt, trägt in der nächsten Woche eine Krone im Highscore.','Du findest sie im Highscore und am Schild „Heute“ bei deiner Burg.']],
   ['1.16.2','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
   ['1.16.1','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
   ['1.16.0','Sechs neue Bögen',['Ab Stufe 8 warten neue Bögen mit eigenen Kräften: Frost, Sturm, Schatten, Sonne, Kometen und zuletzt der Götterbogen.','Nach dem Götterbogen sammelst du Sterne für deinen Bogen.','Als App am Homescreen wird der Name des Bogens nicht mehr von der Bildschirmecke abgeschnitten.']],
@@ -602,7 +606,24 @@ async function tage(){
   card('Heute','Alle spielen unter denselben Bedingungen, deine Burg zählt hier nicht. Morgen gibt es neue Aufgaben.'+(sieger?' Gestern vorn: '+sieger+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[
     ['Turm des Tages',()=>turmStart(true),{main:1,sub:m.turm?'Dein Bestes: '+m.turm.wert+' Züge, Kraft '+num(m.turm.neben):'Besiege den Boss in möglichst wenigen Zügen'}],
     ['Tagesschlacht',()=>tagesschlacht(p),{main:1,off:v>=3,sub:HERO[p.hero].n+', '+p.n+'. '+(m.schlacht&&m.schlacht.wert?'Dein Bestes: '+m.schlacht.wert+' s. ':'')+(KF.nick?v>=3?'Heute schon 3-mal gespielt':'Noch '+(3-v)+' von 3 Versuchen':'')}],
+    ['Wochenprüfung',()=>pruefung(),{sub:'Gleiche Burg für alle, die ganze Woche lang'}],
     ['Rangliste Turm',()=>{shut();KF.board('turm')},{half:1}],['Rangliste Schlacht',()=>{shut();KF.board('schlacht')},{half:1}],['Schließen',shut]]);
+}
+/* Wochenprüfung: gleiche Burg für alle, die Regel der Woche kommt vom Server */
+function wochenPlan(w){const a=w.ks.map(k=>REGEL.find(r=>r.k===k)).filter(Boolean);return{hero:w.held,th:w.th,ks:w.ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length,woche:w.montag}}
+async function pruefung(){
+  card('Wochenprüfung','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.pruefungHolen()}catch(e){d=null}
+  if($('ti').textContent!=='Wochenprüfung'||$('veil').hidden)return;
+  if(!d||!d.regel){$('tx').textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  const p=wochenPlan(d.regel),m=d.meine||{};
+  card('Wochenprüfung','Diese Woche: '+p.n+'. '+p.d+'. Alle kämpfen mit '+HERO[p.hero].n+' und derselben Burg, deine Ausbauten zählen hier nicht. Du hast bis Sonntag um Mitternacht beliebig viele Versuche, der beste zählt.'+(m.wert?' Dein Bestes: '+m.wert+' s, Platz '+m.platz+' von '+d.dabei+'.':d.dabei?' Schon dabei: '+num(d.dabei)+'.':'')+(d.sieger?' Letzte Woche hat '+d.sieger+' gewonnen und trägt die Krone.':' Wer gewinnt, trägt nächste Woche eine Krone.')+(KF.nick?'':' Für die Rangliste brauchst du ein Konto.'),
+    [['Los geht’s',()=>pruefungLos(p),M],['Rangliste',()=>{shut();KF.board('pruefung')},{half:1}],['Schließen',shut,{half:1}]]);
+}
+async function pruefungLos(p){
+  if(KF.muss)return start('endlos');audio();let l=null;
+  if(KF.nick){card('Wochenprüfung','Wird vorbereitet …',[]);let d;try{d=await KF.pruefungStart()}catch(e){d=null}
+    if(!d||d.fehler||!d.lauf){card('Wochenprüfung','Keine Verbindung zum Server. Bitte versuch es später nochmal.',[['Schließen',shut,M]]);return}l=d.lauf}
+  start('endlos',0,{...p,b:TB,lauf:l});
 }
 async function tagesschlacht(p){
   if(KF.muss)return start('endlos');audio();let l=null;
@@ -1477,7 +1498,7 @@ function finish(){
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+(h?' Am meisten hilft dir jetzt '+{kas:'die Kaserne',schm:'die Schmiede',sch:'der Schießstand',burg:'eine größere Burg'}[h]+'.':S.L>1?' Mehr Gold bekommst du auch, wenn du ein erobertes Gebiet wiederholst.':'')+up,h?[[BLD[h].n+' ausbauen',()=>{heim();build(h)},M],['Nochmal angreifen',again],['Zur Burg',hub]]:[['Zur Burg',hub,M],['Nochmal angreifen',again]]);
   }else{
     const t=Math.floor(g.t),r=!g.tag&&t>S.best;if(r)S.best=t;save();
-    card(g.tag?'Tagesschlacht vorbei':r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{heim();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
+    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{heim();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
@@ -1489,7 +1510,7 @@ function uhr(){
 }
 function hud(){
   uhr();
-  const a=G.mode==='level'?area(G.L):(G.tag?'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
+  const a=G.mode==='level'?area(G.L):(G.tag?G.tag.woche?'Wochenprüfung ':'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
   const r=G.tag||(G.mode==='level'?regel(G.L):null);$('regel').hidden=!r;$('battle').classList.toggle('mitregel',!!r);if(r)$('regel').textContent=(r.z>1?'':'Sonderregel ')+r.n;
   if(a+b!==hudT){hudT=a+b;$('lv').textContent=a;$('st').textContent=b}
   $('fill').style.width=(G.mode==='level'?(f?clamp(f.hp/f.max,0,1):clamp(G.t/BOSS[2],0,1)):(G.t%18)/18)*100+'%';
@@ -1525,7 +1546,7 @@ for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&
 cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pageshow',e=>{if(e.persisted)VERL=true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
-function extra(t){if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
+function extra(t){if(S.L<6&&t==='tag')return pruefung();if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
 $('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}
