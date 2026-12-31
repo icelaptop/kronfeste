@@ -796,7 +796,7 @@ function place(l){
 }
 function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;$('hub').hidden=true;$('map').hidden=true;$('battle').hidden=false;$('skill').hidden=false;if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;$('hub').hidden=true;$('map').hidden=true;$('battle').hidden=false;$('skill').hidden=false;KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
@@ -851,7 +851,7 @@ async function teilen(t,k,neu){
   }catch(e){a.textContent='Bild hier nicht möglich'}
 }
 function finish(){
-  mode='end';lehrAus();$('skill').hidden=true;const g=G,c=reward(g),old0=S.L;S.gold+=c;tally(g);S.day.p.gold=(S.day.p.gold||0)+c;
+  mode='end';lehrAus();$('skill').hidden=true;const g=G,c=reward(g),old0=S.L;KF.vorbei(g);S.gold+=c;tally(g);S.day.p.gold=(S.day.p.gold||0)+c;
   const h0=hlv(g.hero);S.hx[g.hero]=(S.hx[g.hero]||0)+Math.round((g.mode==='level'?(g.over>0?12+2*g.L:4+g.L):g.t/8)*(g.mode==='level'&&g.L<S.L?.5:1));
   const up=hlv(g.hero)>h0?' '+HERO[g.hero].n+' erreicht Stufe '+hlv(g.hero)+'!':'';
   const again=()=>start(g.mode,g.L);

@@ -14,6 +14,8 @@ def einbetten(m):
 
 seite = re.sub(r'(?:<script src="[^"]+"></script>)+', einbetten, seite)
 assert 'src="' not in ''.join(re.findall(r'<script[^>]*>', seite)) and len(hashes) == 2
+vw = re.sub(r'(?:<script src="[^"]+"></script>)+', einbetten, (Q / 'verwaltung.html').read_text('utf-8'))
+(P / 'verwaltung.html').write_text(vw, 'utf-8')
 konfig = (Q / 'config.js').read_text('utf-8')
 feld = lambda k: re.search(k + r": '([^']*)'", konfig).group(1)
 (P / 'index.html').write_text(seite, 'utf-8')

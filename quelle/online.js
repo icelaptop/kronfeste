@@ -13,7 +13,7 @@
     if (d && d.fehler === 'sitzung') { drop(); location.reload(); }
     return d;
   }
-  function drop() { try { localStorage.removeItem(SK); if (sess) localStorage.removeItem('kronfeste1_' + sess.nick.toLowerCase()); } catch (e) {} }
+  function drop() { try { localStorage.removeItem(SK); if (sess) { localStorage.removeItem('kronfeste1_' + sess.nick.toLowerCase()); localStorage.removeItem('kronfeste_offen_' + sess.nick.toLowerCase()); } } catch (e) {} }
   const T = () => ({ p_token: sess && sess.token });
   let gast = false; try { gast = !sess && localStorage.getItem('kronfeste_gast') === '1'; } catch (e) {}
   /* Die letzten technischen Fehler für eine Fehlermeldung merken, sie bleiben bis dahin im Browser */
@@ -23,7 +23,7 @@
     nick: sess ? sess.nick : '', gast,
     doc: {
       async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; KF.nachricht = d.nachricht || ''; return { exists: !!d.stand, data: () => d.stand }; },
-      async set(v) { const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.nachricht) KF.nachricht = d.nachricht; if (d.fehler) throw d; return d; }
+      async set(v) { await KF.nachtragen(); const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.nachricht) KF.nachricht = d.nachricht; if (d.fehler) throw d; return d; }
     },
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
     tagHolen: () => rpc('tag', T()),
@@ -31,6 +31,19 @@
     async turm(weg, tag) {
       if (!KF.nick) return 'Für die Rangliste brauchst du ein Konto.';
       try { const d = await rpc('turm', { ...T(), p_tag: tag, p_zuege: weg }); return d.fehler ? d.fehler === 'vorbei' ? 'Inzwischen gibt es einen neuen Tagesturm, dieser zählt nicht mehr.' : 'Die Lösung wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; } catch (e) { return 'Keine Verbindung, das Ergebnis wurde nicht übertragen.'; }
+    },
+    /* Jede Schlacht beim Server an- und abmelden. Was ohne Verbindung nicht klappt, wird vor dem nächsten Speichern nachgereicht */
+    offen: (() => { try { const q = JSON.parse(localStorage.getItem('kronfeste_offen_' + sess.nick.toLowerCase())); return Array.isArray(q) ? q.slice(0, 25) : []; } catch (e) { return []; } })(),
+    merkeOffen() { try { localStorage.setItem('kronfeste_offen_' + KF.nick.toLowerCase(), JSON.stringify(KF.offen.map(({ g, s, t, id }) => ({ g, s, t, id })))); } catch (e) {} },
+    schlacht(g) { if (KF.nick) g.sid = rpc('angriff', { ...T(), p_gebiet: g.mode === 'level' ? g.L : 0 }).then(d => d.id || null).catch(() => null); },
+    vorbei(g) { if (!KF.nick) return; const x = { g: g.mode === 'level' ? g.L : 0, s: g.over > 0, t: Math.floor(g.t), id: null }; x.w = Promise.race([Promise.resolve(g.sid), new Promise(r => setTimeout(r, 4000))]).then(id => { x.id = id || null; KF.merkeOffen(); }); KF.offen.push(x); if (KF.offen.length > 25) KF.offen.shift(); KF.merkeOffen(); },
+    async nachtragen() {
+      while (KF.offen.length) {
+        const x = KF.offen[0]; if (x.w) await x.w;
+        const d = x.id ? await rpc('angriffende', { ...T(), p_id: x.id, p_sieg: x.s, p_sek: x.t }) : await rpc('nachreichen', { ...T(), p_gebiet: x.g, p_sieg: x.s, p_sek: x.t });
+        if (d.fehler === 'unbekannt' && x.id) { x.id = null; x.w = null; continue; }
+        KF.offen.shift(); KF.merkeOffen();
+      }
     },
     begin(g) { if (!KF.nick) return; if (g.tag) { g.lauf = Promise.resolve(g.tag.lauf); g.puls = 0; g.kette = g.lauf; return; } g.lauf = rpc('start', T()).then(d => d.lauf).catch(() => null); g.puls = 0; g.kette = g.lauf; },
     tick(g) {

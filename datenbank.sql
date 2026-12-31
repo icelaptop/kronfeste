@@ -1558,3 +1558,283 @@ end $$;
 revoke execute on function public.kf_sicherung(text) from public;
 grant execute on function public.kf_sicherung(text) to anon;
 revoke all on function kf.helden_ok(jsonb), kf.erfahrung(jsonb,int), kf.helden_plus(jsonb,jsonb), kf.helden_kuerzen(jsonb,jsonb,numeric) from public, anon, authenticated;
+
+-- 1.16.2: Schlachten bestaetigen, Verwaltung
+alter table kf.spieler add column if not exists klein_tag date;
+alter table kf.spieler add column if not exists tuerme_heute int default 0;
+create table if not exists kf.schalter(name text primary key, ab timestamptz not null);
+alter table kf.schalter enable row level security;
+create table if not exists kf.angriff(spieler bigint primary key references kf.spieler on delete cascade, id uuid not null default gen_random_uuid(), gebiet int not null, start timestamptz not null default now());
+alter table kf.angriff enable row level security;
+create table if not exists kf.nachtrag(spieler bigint references kf.spieler on delete cascade, tag date, anzahl int not null default 0, primary key(spieler,tag));
+alter table kf.nachtrag enable row level security;
+revoke all on kf.schalter, kf.angriff, kf.nachtrag from public, anon, authenticated;
+
+create or replace function kf.streng() returns boolean language sql stable set search_path='' as $$
+  select coalesce((select ab <= now() from kf.schalter where name='schlachten'), false) $$;
+create or replace function kf.ganz(s jsonb, k text) returns int language sql immutable set search_path='' as $$
+  select case when coalesce(s->>k,'') ~ '^[0-9]{1,6}$' then (s->>k)::int else 0 end $$;
+
+-- Gutschrift fuer eine beendete Schlacht. Gebiet 0 ist die Belagerung
+create or replace function kf.gutschrift(p bigint, p_gebiet int, p_sieg boolean, p_sek int) returns void language plpgsql set search_path='' as $$
+declare a kf.spieler; l int; m int; g numeric; x numeric; neu boolean; t numeric := greatest(0, least(p_sek, 600));
+begin
+  select * into a from kf.spieler where id=p for update;
+  l := coalesce((a.stand->>'L')::int,1); m := kf.stufe(coalesce(a.stand,'{}'::jsonb),'mine');
+  if p_gebiet = 0 then
+    g := (500 + 6*t)*(1+.1*(m-1)); x := t/8 + 3;
+  else
+    neu := p_gebiet >= l; l := least(p_gebiet, l+20);
+    if p_sieg then g := 1.1*case when neu then 1 else .5 end*kf.beute(l,m) + 3*(20+5*l); x := (12+2*l)*case when neu then 1 else .5 end + 1;
+    else g := .6*kf.beute(l,m)*least(1.4, .1+t/50)*case when neu then 1 else .5 end; x := (4+l)*case when neu then 1 else .5 end + 1; end if;
+  end if;
+  update kf.spieler set gold_rahmen=coalesce(gold_rahmen,0)+g, held_rahmen=coalesce(held_rahmen,0)+x where id=p;
+end $$;
+
+create or replace function public.kf_angriff(p_token text, p_gebiet int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); n uuid := gen_random_uuid();
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_gebiet is null or p_gebiet < 0 or p_gebiet > 9999 then return json_build_object('fehler','gebiet'); end if;
+  insert into kf.angriff(spieler,id,gebiet,start) values(i,n,p_gebiet,now()) on conflict(spieler) do update set id=n, gebiet=p_gebiet, start=now();
+  return json_build_object('id',n);
+end $$;
+
+create or replace function public.kf_angriffende(p_token text, p_id text, p_sieg boolean, p_sek int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); a kf.angriff; d numeric;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  delete from kf.angriff where spieler=i and id::text=p_id returning * into a;
+  if a.id is null then return json_build_object('fehler','unbekannt'); end if;
+  d := extract(epoch from now()-a.start);
+  if p_sek is null or p_sek < 0 or p_sek > d+3 then return json_build_object('fehler','zeit'); end if;
+  if a.gebiet > 0 and p_sieg and (p_sek < 55 or d < 54) then return json_build_object('fehler','zeit'); end if;
+  perform kf.gutschrift(i, a.gebiet, coalesce(p_sieg,false) and a.gebiet>0, p_sek);
+  return json_build_object('ok',true);
+end $$;
+
+-- Ohne Verbindung gespielte Schlachten, hoechstens 25 am Tag
+create or replace function public.kf_nachreichen(p_token text, p_gebiet int, p_sieg boolean, p_sek int) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); n int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_gebiet is null or p_gebiet < 0 or p_gebiet > 9999 or p_sek is null or p_sek < 0 or (p_gebiet > 0 and p_sieg and p_sek < 55) then return json_build_object('fehler','zeit'); end if;
+  insert into kf.nachtrag(spieler,tag,anzahl) values(i,kf.heute(),1) on conflict(spieler,tag) do update set anzahl=kf.nachtrag.anzahl+1 returning anzahl into n;
+  if n > 25 then return json_build_object('fehler','zuviele'); end if;
+  perform kf.gutschrift(i, p_gebiet, coalesce(p_sieg,false) and p_gebiet>0, p_sek);
+  return json_build_object('ok',true);
+end $$;
+revoke execute on function public.kf_angriff(text,int), public.kf_angriffende(text,text,boolean,int), public.kf_nachreichen(text,int,boolean,int) from public;
+grant execute on function public.kf_angriff(text,int), public.kf_angriffende(text,text,boolean,int), public.kf_nachreichen(text,int,boolean,int) to anon, authenticated;
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+  mine int; n int := 0; lg int; rate numeric; ruhe numeric; sek numeric; rahmen numeric; mehr numeric; zuviel numeric := 0; s jsonb; gekuerzt boolean := false; roh jsonb := p_stand; xneu numeric; xrahmen numeric := 0; hneu jsonb; streng boolean := kf.streng(); tuerme int := 0; klein boolean := false;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 6000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' or coalesce(p_stand->>'gold','0') !~ '^[0-9]{1,10}$'
+     or jsonb_typeof(coalesce(p_stand->'b','{}'::jsonb))<>'object' then return json_build_object('fehler','stand'); end if;
+  if exists(select 1 from jsonb_each_text(coalesce(p_stand->'b','{}'::jsonb)) x where coalesce(x.value,'') !~ '^[0-9]{1,3}$') then return json_build_object('fehler','stand'); end if;
+  if not kf.helden_ok(p_stand) then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  if a.stand is not null and (case when coalesce(p_stand->>'rn','') ~ '^[0-9]{1,4}$' then (p_stand->>'rn')::int else 0 end) <> coalesce((a.stand->>'rn')::int,0) then
+    return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht);
+  end if;
+  if a.stand is null then
+    p_stand := kf.gast_pruefen(p_stand); gekuerzt := p_stand is distinct from roh;
+    if gekuerzt then
+      perform kf.markieren(i,'gast');
+      perform kf.notieren(i, 'gast', kf.vermoegen(roh)-kf.vermoegen(p_stand), kf.gast_rahmen((p_stand->>'L')::int, kf.stufe(p_stand,'mine')), (roh->>'L')::int);
+    end if;
+  end if;
+  s := p_stand;
+  l := (p_stand->>'L')::int;
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 250-heute));
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+    mine := least(kf.stufe(p_stand,'mine'), kf.stufe(a.stand,'mine')+3);
+    lg := least(l, a.gebiete+plus+30);
+    if plus > 0 then n := greatest(plus, least(l-al, floor(extract(epoch from now()-a.geb_am)/50)::int)); end if;
+    rate := .4*kf.beute(lg,mine)/50;                 -- Wiederholungen, Belagerung, Aufgaben, je Sekunde
+    ruhe := (mine + .3*lg)/60;                       -- Mine und Sterne, je Sekunde
+    sek := greatest(0, extract(epoch from now()-coalesce(a.gold_am, now()-interval '5 minutes')));
+    rahmen := least(900*rate + 28800*ruhe, coalesce(a.gold_rahmen,0) + sek*rate + least(sek,28800)*ruhe);
+    rahmen := rahmen + n*kf.beute(lg,mine);
+    if streng then
+      -- Gold gibt es nur fuer bestaetigte Schlachten, dazu Mine, Heldentuerme und einmal am Tag die Aufgaben
+      tuerme := greatest(0, least(greatest(ceil((kf.ganz(p_stand,'tz')-kf.ganz(a.stand,'tz'))/3.0)::int, kf.ganz(p_stand,'tu')-kf.ganz(a.stand,'tu')),
+        floor(sek/8)::int+2, 100-case when a.klein_tag=tag then a.tuerme_heute else 0 end));
+      klein := a.klein_tag is distinct from tag;
+      rahmen := least(60*kf.beute(lg,mine)+28800*ruhe, coalesce(a.gold_rahmen, 5*kf.beute(lg,mine)) + least(sek,28800)*ruhe)
+        + tuerme*1.75*(50+14*lg) + case when klein then 1.5*(3*(50+12*lg)+100+20*lg) else 0 end;
+    end if;
+    mehr := kf.vermoegen(p_stand) - kf.vermoegen(a.stand);
+  else
+    mine := kf.stufe(p_stand,'mine'); rate := 0;
+    rahmen := kf.gast_rahmen(l, mine);
+    mehr := kf.vermoegen(p_stand);
+  end if;
+  -- Heldenerfahrung waechst hoechstens so schnell, wie das Spiel sie hergibt
+  xneu := kf.helden_plus(case when a.stand is null then '{}'::jsonb else a.stand end, p_stand);
+  if a.stand is null then xrahmen := 500 + 2*(12*least(l,101) + least(l,101)*(least(l,101)+1));
+  elsif streng then xrahmen := least(60*(12+2*lg), coalesce(a.held_rahmen, 10*(12+2*lg))) + tuerme*(6+lg/2.0) + case when klein then 12+lg else 0 end;
+  else xrahmen := least(1800*(12+2*lg)/30.0, coalesce(a.held_rahmen, 600*(12+2*lg)/30.0) + sek*(12+2*lg)/30.0) + n*(12+2*lg); end if;
+  if xneu > xrahmen + 20 then
+    perform kf.notieren(i, 'helden', xneu-xrahmen, xrahmen, l);
+    if xneu > 2*xrahmen + 2000 then perform kf.markieren(i,'helden'); end if;
+    hneu := kf.helden_kuerzen(case when a.stand is null then '{}'::jsonb else a.stand end, p_stand, xrahmen/xneu);
+    p_stand := jsonb_set(p_stand,'{hx}',hneu); s := p_stand; xneu := xrahmen;
+  end if;
+  xrahmen := greatest(0, xrahmen - xneu);
+  if mehr > rahmen + 500 then
+    zuviel := ceil(mehr - rahmen);
+    perform kf.notieren(i, case when zuviel > coalesce((p_stand->>'gold')::numeric,0) and a.stand is not null then 'abgelehnt' else 'gestrichen' end, zuviel, rahmen, l);
+    if zuviel > 900*rate + 5000 then perform kf.markieren(i,'gold'); end if;
+    if zuviel > coalesce((p_stand->>'gold')::numeric,0) then
+      if a.stand is not null then return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht); end if;
+      zuviel := coalesce((p_stand->>'gold')::numeric,0);
+    end if;
+    s := jsonb_set(p_stand, '{gold}', to_jsonb(coalesce((p_stand->>'gold')::bigint,0) - zuviel::bigint));
+    mehr := rahmen;
+  end if;
+  rahmen := greatest(0, rahmen - greatest(0, mehr));
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  update kf.spieler set stand=s, held_rahmen=xrahmen, gold_rahmen=rahmen, gold_am=now(), zuletzt=now(), gebiete=gebiete+plus, sterne=kf.sterne(p_stand, a.gebiete+plus), uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    klein_tag=case when streng then tag else klein_tag end, tuerme_heute=case when streng then tuerme+case when a.klein_tag=tag then a.tuerme_heute else 0 end else tuerme_heute end,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if heute+plus > 150 then perform kf.markieren(i,'vielegebiete'); end if;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  if gekuerzt then return json_build_object('fehler','gold','stand',s); end if;
+  if zuviel > 0 or hneu is not null then return json_strip_nulls(json_build_object('ok',true,'zuviel',nullif(zuviel::bigint,0),'hx',hneu)); end if;
+  return json_build_object('ok',true);
+end $$;
+
+
+
+-- Verwaltung: eigenes Konto plus zusaetzliches Passwort, Sitzung 30 Minuten
+create table if not exists kf.verwalter(spieler bigint primary key references kf.spieler on delete cascade, pw text, fehlversuche int not null default 0, gesperrt_bis timestamptz);
+create table if not exists kf.vw_sitzung(hash bytea primary key, spieler bigint not null references kf.verwalter on delete cascade, bis timestamptz not null);
+create table if not exists kf.vw_protokoll(id bigint generated always as identity primary key, am timestamptz not null default now(), wer text not null, aktion text not null, betrifft text not null default '', einzelheit text not null default '');
+alter table kf.verwalter enable row level security;
+alter table kf.vw_sitzung enable row level security;
+alter table kf.vw_protokoll enable row level security;
+revoke all on kf.verwalter, kf.vw_sitzung, kf.vw_protokoll from public, anon, authenticated;
+
+create or replace function kf.aufraeumen() returns void language sql set search_path='' as $$
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  delete from kf.sitzung where bis < now();
+  delete from kf.vw_sitzung where bis < now();
+  delete from kf.nachtrag where tag < kf.heute()-7;
+  delete from kf.meldung where am < now()-interval '6 months';
+  delete from kf.protokoll where zuletzt < now()-interval '30 days';
+  delete from kf.vw_protokoll where am < now()-interval '12 months';
+  delete from kf.geloescht where am < now()-interval '30 days';
+  insert into kf.geloescht(id) select id from kf.spieler where zuletzt < now()-interval '24 months' on conflict do nothing;
+  delete from kf.spieler where zuletzt < now()-interval '24 months' $$;
+
+create or replace function public.kf_verwaltung(p_token text, p_pw text, p_neu boolean default false) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); v kf.verwalter; t text;
+begin
+  if i is null then return json_build_object('fehler','anmelden'); end if;
+  select * into v from kf.verwalter where spieler=i for update;
+  if v.spieler is null then return json_build_object('fehler','verboten'); end if;
+  if v.gesperrt_bis > now() then return json_build_object('fehler','gesperrt'); end if;
+  if v.pw is null then
+    if not coalesce(p_neu,false) then return json_build_object('fehler','einrichten'); end if;
+    if p_pw is null or length(p_pw) < 12 or octet_length(p_pw) > 72 or (select pw from kf.spieler where id=i) = extensions.crypt(p_pw,(select pw from kf.spieler where id=i)) then return json_build_object('fehler','schwach'); end if;
+    update kf.verwalter set pw=extensions.crypt(p_pw, extensions.gen_salt('bf',11)) where spieler=i;
+  elsif p_pw is null or octet_length(p_pw) > 72 or v.pw <> extensions.crypt(p_pw, v.pw) then
+    update kf.verwalter set fehlversuche=case when v.fehlversuche>=4 then 0 else v.fehlversuche+1 end, gesperrt_bis=case when v.fehlversuche>=4 then now()+interval '15 minutes' end where spieler=i;
+    return json_build_object('fehler','falsch');
+  end if;
+  update kf.verwalter set fehlversuche=0, gesperrt_bis=null where spieler=i;
+  t := encode(extensions.gen_random_bytes(32),'hex');
+  delete from kf.vw_sitzung where spieler=i;
+  insert into kf.vw_sitzung values(extensions.digest(t,'sha256'), i, now()+interval '30 minutes');
+  insert into kf.vw_protokoll(wer,aktion) select nick,'Anmeldung' from kf.spieler where id=i;
+  return json_build_object('vw',t);
+end $$;
+
+-- Gueltig nur zusammen mit der normalen Anmeldung desselben Kontos
+create or replace function kf.verwalter_wer(p_token text, p_vw text) returns bigint language plpgsql set search_path='' as $$
+declare i bigint;
+begin
+  update kf.vw_sitzung set bis=now()+interval '30 minutes' where hash=extensions.digest(coalesce(p_vw,''),'sha256') and bis > now() and spieler=kf.wer(p_token) returning spieler into i;
+  return i;
+end $$;
+
+create or replace function public.kf_vwdaten(p_token text, p_vw text) returns json
+language plpgsql security definer set search_path='' as $$
+begin
+  if kf.verwalter_wer(p_token,p_vw) is null then return json_build_object('fehler','abgelaufen'); end if;
+  return json_build_object('jetzt',now(),
+    'spieler',(select coalesce(json_agg(json_build_object('id',id,'nick',nick,'gebiete',gebiete,'sterne',sterne,'rekord',rekord,'rekord_am',rekord_am,'gold',case when stand->>'gold' ~ '^[0-9]{1,10}$' then (stand->>'gold')::bigint else 0 end,
+      'burg',case when stand is null then null else (select json_object_agg(k,kf.stufe(stand,k)) from unnest(array['burg','kas','schm','sch','mine','held']) k) end,
+      'markiert',auffaellig,'nachricht',nachricht,'heute',case when geb_tag=kf.heute() then geb_heute else 0 end,'erstellt',erstellt,'zuletzt',zuletzt) order by zuletzt desc),'[]'::json) from (select * from kf.spieler order by zuletzt desc limit 500) s),
+    'anzahl',(select count(*) from kf.spieler),
+    'protokoll',(select coalesce(json_agg(json_build_object('nick',s.nick,'am',p.am,'art',p.art,'anzahl',p.anzahl,'betrag',p.betrag,'moeglich',p.moeglich,'gebiet',p.gebiet) order by p.am desc),'[]'::json) from (select * from kf.protokoll order by am desc limit 100) p join kf.spieler s on s.id=p.spieler),
+    'meldungen',(select coalesce(json_agg(json_build_object('id',m.id,'am',m.am,'nick',s.nick,'text',m.text,'info',m.info,'erledigt',m.erledigt) order by m.erledigt, m.am desc),'[]'::json) from (select * from kf.meldung order by erledigt, am desc limit 100) m left join kf.spieler s on s.id=m.spieler),
+    'sicherungen',(select coalesce(json_agg(json_build_object('art',art,'am',am,'spieler',spieler) order by am desc),'[]'::json) from (select 'stunde' art, am, spieler from kf.stundensicherung union all select 'nacht', am, spieler from kf.sicherung) x),
+    'aussen',(select zuletzt from kf.zugang), 'streng',(select ab from kf.schalter where name='schlachten'),
+    'groesse',pg_database_size(current_database()),
+    'verlauf',(select coalesce(json_agg(json_build_object('am',am,'wer',wer,'aktion',aktion,'betrifft',betrifft,'einzelheit',einzelheit) order by id desc),'[]'::json) from (select * from kf.vw_protokoll order by id desc limit 50) v));
+end $$;
+
+create or replace function public.kf_vwtun(p_token text, p_vw text, p_aktion text, p_ziel bigint, p_text text default null) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.verwalter_wer(p_token,p_vw); n text; d jsonb; e text := ''; t timestamptz;
+begin
+  if i is null then return json_build_object('fehler','abgelaufen'); end if;
+  if p_aktion = 'meldung' then
+    update kf.meldung set erledigt = not erledigt where id=p_ziel returning case when erledigt then 'erledigt' else 'wieder offen' end into e;
+    if not found then return json_build_object('fehler','unbekannt'); end if; n := 'Meldung '||p_ziel;
+  else
+    select nick into n from kf.spieler where id=p_ziel for update;
+    if n is null then return json_build_object('fehler','unbekannt'); end if;
+    if p_aktion = 'nachricht' then
+      e := left(trim(coalesce(p_text,'')),400); update kf.spieler set nachricht=nullif(e,'') where id=p_ziel;
+    elsif p_aktion = 'zurueck' then
+      begin t := p_text::timestamptz; exception when others then return json_build_object('fehler','zeit'); end;
+      select daten into d from (select am,daten from kf.stundensicherung union all select am,daten from kf.sicherung) x where abs(extract(epoch from x.am-t)) < 1 limit 1;
+      if d is null then return json_build_object('fehler','zeit'); end if;
+      if not exists(select 1 from jsonb_array_elements(d->'spieler') x where (x->>'id')::bigint=p_ziel and jsonb_typeof(x->'stand')='object') then return json_build_object('fehler','fehlt'); end if;
+      perform kf.sichern_stunde(); perform kf.einspielen(d,n); e := to_char(t at time zone 'Europe/Vienna','DD.MM.YYYY HH24:MI');
+    elsif p_aktion = 'rekord' then
+      select rekord||' s' into e from kf.spieler where id=p_ziel;
+      delete from kf.woche where spieler=p_ziel; update kf.spieler set rekord=0, rekord_am=null, stand=case when stand is null then null else jsonb_set(stand,'{best}','0') end where id=p_ziel;
+    elsif p_aktion = 'markierung' then
+      select auffaellig into e from kf.spieler where id=p_ziel; update kf.spieler set auffaellig='' where id=p_ziel;
+    else return json_build_object('fehler','aktion'); end if;
+  end if;
+  insert into kf.vw_protokoll(wer,aktion,betrifft,einzelheit) select nick,p_aktion,n,coalesce(e,'') from kf.spieler where id=i;
+  return json_build_object('ok',true);
+end $$;
+create or replace function public.kf_vwstand(p_token text) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); v kf.verwalter;
+begin
+  if i is null then return json_build_object('fehler','anmelden'); end if;
+  select * into v from kf.verwalter where spieler=i;
+  if v.spieler is null then return json_build_object('fehler','verboten'); end if;
+  return json_build_object('neu',v.pw is null);
+end $$;
+create or replace function public.kf_vwraus(p_token text, p_vw text) returns json
+language plpgsql security definer set search_path='' as $$
+begin
+  delete from kf.vw_sitzung where hash=extensions.digest(coalesce(p_vw,''),'sha256') and spieler=kf.wer(p_token);
+  return json_build_object('ok',true);
+end $$;
+revoke execute on function public.kf_vwstand(text), public.kf_vwraus(text,text) from public;
+grant execute on function public.kf_vwstand(text), public.kf_vwraus(text,text) to anon, authenticated;
+revoke execute on function public.kf_verwaltung(text,text,boolean), public.kf_vwdaten(text,text), public.kf_vwtun(text,text,text,bigint,text) from public;
+grant execute on function public.kf_verwaltung(text,text,boolean), public.kf_vwdaten(text,text), public.kf_vwtun(text,text,text,bigint,text) to anon, authenticated;
+revoke all on function kf.streng(), kf.ganz(jsonb,text), kf.gutschrift(bigint,int,boolean,int), kf.verwalter_wer(text,text), kf.aufraeumen() from public, anon, authenticated;
