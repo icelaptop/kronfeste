@@ -133,7 +133,7 @@
       catch (x) { D('mmsg').textContent = MSG.netz + ' Dein Text bleibt hier stehen.'; }
       D('msend').disabled = false;
     };
-    D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche'); D('tt').onclick = () => KF.board('turm'); D('ts').onclick = () => KF.board('schlacht'); D('tp').onclick = () => KF.board('pruefung'); D('pspiel').onclick = () => { heim(); pruefung(); };
+    D('score').onclick = () => KF.board('gesamt'); D('tg').onclick = () => KF.board('gesamt'); D('tw').onclick = () => KF.board('woche'); D('tt').onclick = () => KF.board('turm'); D('ts').onclick = () => KF.board('schlacht'); D('tp').onclick = () => KF.board('pruefung'); D('pspiel').onclick = () => { D('board').hidden = true; heim(); pruefung(); };
     D('upd').onclick = KF.laden; KF.zeige(); KF.pruefen(true); setInterval(() => KF.pruefen(), 300000);
     const zeigCode = (c, f) => { D('codebox').hidden = false; D('codetxt').textContent = c; D('codeok').onclick = () => { D('codebox').hidden = true; f(); }; };
     D('codecp').onclick = async () => { try { await navigator.clipboard.writeText(D('codetxt').textContent); D('codecp').textContent = 'Kopiert'; } catch (e) { D('codecp').textContent = 'Bitte abschreiben'; } };
