@@ -3,7 +3,7 @@ var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCa
 var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
-  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,31);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,31);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
   r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2,3].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
   r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
   r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
@@ -14,12 +14,12 @@ try{const o=localStorage.getItem(KEY);if(o)S=sauber(JSON.parse(o))}catch(e){}
 /* Gespeichert wird doppelt: sofort im Browser und dauerhaft im privaten Speicher des Kontos */
 var CL={doc:null,ready:false,busy:false,dirty:false,st:'load'};
 function save(){if(!KF.nick&&!KF.gast)return;let ok=true;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){ok=false}if(KF.gast)return status(ok?'gast':'off');CL.dirty=true;push()}
-var further=(a,b)=>{const sum=o=>Object.values(o||{}).reduce((x,y)=>x+(+y||0),0),k=s=>[s.L||1,sum(s.b),sum(s.hx),sum(s.st),s.gold||0],p=k(a),q=k(b);for(let i=0;i<5;i++)if(p[i]!==q[i])return p[i]>q[i];return false};
+var further=(a,b)=>{const sum=o=>Object.values(o||{}).reduce((x,y)=>x+(+y||0),0),k=s=>[s.rn||0,s.L||1,sum(s.b),sum(s.hx),sum(s.st),s.gold||0],p=k(a),q=k(b);for(let i=0;i<6;i++)if(p[i]!==q[i])return p[i]>q[i];return false};
 function status(s){CL.st=s;const e=$('saved');if(e)e.textContent={load:'Spielstand wird geladen …',ok:'Spielstand gespeichert',busy:'Wird gespeichert …',gast:'Gast, nur in diesem Browser gespeichert',off:'Dauerhaftes Speichern hier nicht möglich',err:'Speichern fehlgeschlagen, neuer Versuch folgt'}[s]}
 async function push(){
   if(!CL.ready||CL.busy||!CL.dirty)return;
   CL.busy=true;CL.dirty=false;status('busy');let ok=true;
-  try{const d=await CL.doc.set(JSON.parse(JSON.stringify(S)));if(d&&d.zuviel>0){S.gold=Math.max(0,S.gold-d.zuviel);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(mode==='hub'&&!$('hub').hidden)scene()}}catch(e){ok=false;CL.dirty=true;if(e&&e.fehler==='gold'&&e.stand){S=sauber(e.stand);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}CL.busy=CL.dirty=false;status('ok');if(mode==='hub'&&!$('hub').hidden){shut();scene()}return}if(e&&e.fehler==='veraltet'){CL.busy=CL.dirty=false;return pull()}}
+  try{const d=await CL.doc.set(JSON.parse(JSON.stringify(S)));if(d&&d.zuviel>0){S.gold=Math.max(0,S.gold-d.zuviel);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(mode==='hub'&&!$('hub').hidden)scene()}}catch(e){ok=false;CL.dirty=true;if(e&&e.fehler==='gold'&&e.stand){S=sauber(e.stand);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}CL.busy=CL.dirty=false;status('ok');if(mode==='hub'&&!$('hub').hidden)hub();return}if(e&&e.fehler==='veraltet'){CL.busy=CL.dirty=false;return pull()}}
   CL.busy=false;status(ok?'ok':'err');
   if(CL.dirty)setTimeout(push,ok?0:5000);
 }
@@ -691,7 +691,8 @@ function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
   const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick||KF.gast?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
   if(HINW)hinweis(0);
-  if((KF.gast||KF.nick)&&neuigkeit());
+  if(KF.nick&&KF.nachricht)card('Nachricht der Spielleitung',KF.nachricht,[['Verstanden',()=>{KF.gelesen();shut()},M]]);
+  else if((KF.gast||KF.nick)&&neuigkeit());
   else if((KF.gast||KF.nick)&&!STILL&&(neujahr()||ausbauHinweis()||tippZeigen()));
   else if(e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
   else if(!S.seen&&(KF.gast||KF.nick&&CL.ready)){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}

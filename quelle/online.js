@@ -22,9 +22,10 @@
   const KF = window.KF = {
     nick: sess ? sess.nick : '', gast,
     doc: {
-      async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; return { exists: !!d.stand, data: () => d.stand }; },
-      async set(v) { const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.fehler) throw d; return d; }
+      async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; KF.nachricht = d.nachricht || ''; return { exists: !!d.stand, data: () => d.stand }; },
+      async set(v) { const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.nachricht) KF.nachricht = d.nachricht; if (d.fehler) throw d; return d; }
     },
+    nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
     tagHolen: () => rpc('tag', T()),
     tagStart: () => rpc('start', { ...T(), p_art: 'tag' }),
     async turm(weg, tag) {
