@@ -1073,3 +1073,67 @@ revoke all on kf.umzug from public, anon, authenticated;
 revoke execute on function public.kf_umzug(text), public.kf_einziehen(text) from public;
 grant execute on function public.kf_umzug(text), public.kf_einziehen(text) to anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- 1.14.1: Goldpruefung. Vermoegen = Gold + bisherige Baukosten; es darf nur so schnell wachsen, wie es das Spiel hergibt.
+alter table kf.spieler add column if not exists gold_rahmen numeric;
+alter table kf.spieler add column if not exists gold_am timestamptz;
+
+create or replace function kf.vermoegen(s jsonb) returns numeric language sql immutable set search_path='' as $$
+  select kf.baukosten(s) + case when coalesce(s->>'gold','') ~ '^[0-9]{1,10}$' then (s->>'gold')::numeric else 0 end $$;
+
+-- hoechste Beute fuer ein neu erobertes Gebiet
+create or replace function kf.beute(l int, mine int) returns numeric language sql immutable set search_path='' as $$
+  select (900+23*l)*(1+.1*(mine-1)) + 60+15*l $$;
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+  mine int; n int := 0; lg int; rate numeric; ruhe numeric; sek numeric; rahmen numeric; mehr numeric; zuviel numeric := 0; s jsonb := p_stand;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 6000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' or coalesce(p_stand->>'gold','0') !~ '^[0-9]{1,10}$'
+     or jsonb_typeof(coalesce(p_stand->'b','{}'::jsonb))<>'object' then return json_build_object('fehler','stand'); end if;
+  if exists(select 1 from jsonb_each_text(coalesce(p_stand->'b','{}'::jsonb)) x where coalesce(x.value,'') !~ '^[0-9]{1,3}$') then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  l := (p_stand->>'L')::int;
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 250-heute));
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+    mine := least(kf.stufe(p_stand,'mine'), kf.stufe(a.stand,'mine')+3);
+    lg := least(l, a.gebiete+plus+30);
+    if plus > 0 then n := greatest(plus, least(l-al, floor(extract(epoch from now()-a.geb_am)/50)::int)); end if;
+    rate := .4*kf.beute(lg,mine)/50;                 -- Wiederholungen, Belagerung, Aufgaben, je Sekunde
+    ruhe := (mine + .3*lg)/60;                       -- Mine und Sterne, je Sekunde
+    sek := greatest(0, extract(epoch from now()-coalesce(a.gold_am, now()-interval '5 minutes')));
+    rahmen := least(900*rate + 28800*ruhe, coalesce(a.gold_rahmen,0) + sek*rate + least(sek,28800)*ruhe);
+    rahmen := rahmen + n*kf.beute(lg,mine);
+    mehr := kf.vermoegen(p_stand) - kf.vermoegen(a.stand);
+  else
+    mine := kf.stufe(p_stand,'mine'); rate := 0;
+    rahmen := 20000 + (select coalesce(sum(kf.beute(g,mine)),0) from generate_series(1, least(l,100)) g);
+    mehr := kf.vermoegen(p_stand);
+  end if;
+  if mehr > rahmen + 500 then
+    zuviel := ceil(mehr - rahmen);
+    if zuviel > 900*rate + 5000 then perform kf.markieren(i,'gold'); end if;
+    if zuviel > coalesce((p_stand->>'gold')::numeric,0) then
+      if a.stand is not null then return json_build_object('fehler','gold','stand',a.stand); end if;
+      zuviel := coalesce((p_stand->>'gold')::numeric,0);
+    end if;
+    s := jsonb_set(p_stand, '{gold}', to_jsonb(coalesce((p_stand->>'gold')::bigint,0) - zuviel::bigint));
+    mehr := rahmen;
+  end if;
+  rahmen := greatest(0, rahmen - greatest(0, mehr));
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  update kf.spieler set stand=s, gold_rahmen=rahmen, gold_am=now(), zuletzt=now(), gebiete=gebiete+plus, sterne=kf.sterne(p_stand, a.gebiete+plus), uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if heute+plus > 150 then perform kf.markieren(i,'vielegebiete'); end if;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  if zuviel > 0 then return json_build_object('ok',true,'zuviel',zuviel::bigint); end if;
+  return json_build_object('ok',true);
+end $$;
+revoke all on function kf.vermoegen(jsonb), kf.beute(int,int) from public, anon, authenticated;
