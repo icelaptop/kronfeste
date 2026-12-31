@@ -14,6 +14,16 @@
     return d;
   }
   function drop() { try { localStorage.removeItem(SK); if (sess) { localStorage.removeItem('kronfeste1_' + sess.nick.toLowerCase()); localStorage.removeItem('kronfeste_offen_' + sess.nick.toLowerCase()); } } catch (e) {} }
+  /* Neuer Nickname, auch wenn er auf einem anderen Gerät geändert wurde: Spielstand im Browser mitnehmen */
+  function umziehen(neu) {
+    const a = sess.nick.toLowerCase(), b = neu.toLowerCase();
+    try {
+      if (a !== b) for (const k of ['kronfeste1_', 'kronfeste_offen_']) { const v = localStorage.getItem(k + a); if (v !== null) localStorage.setItem(k + b, v); }
+      localStorage.setItem(SK, JSON.stringify({ token: sess.token, nick: neu })); if (JSON.parse(localStorage.getItem(SK)).nick !== neu) return false;
+      if (a !== b) for (const k of ['kronfeste1_', 'kronfeste_offen_']) localStorage.removeItem(k + a);
+      return true;
+    } catch (e) { return false; }
+  }
   const T = () => ({ p_token: sess && sess.token });
   let gast = false; try { gast = !sess && localStorage.getItem('kronfeste_gast') === '1'; } catch (e) {}
   /* Die letzten technischen Fehler für eine Fehlermeldung merken, sie bleiben bis dahin im Browser */
@@ -22,7 +32,7 @@
   const KF = window.KF = {
     nick: sess ? sess.nick : '', gast,
     doc: {
-      async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; KF.nachricht = d.nachricht || ''; return { exists: !!d.stand, data: () => d.stand }; },
+      async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; if (d.nick && d.nick !== KF.nick && umziehen(d.nick)) { location.reload(); await new Promise(() => {}); } KF.nachricht = d.nachricht || ''; return { exists: !!d.stand, data: () => d.stand }; },
       async set(v) { await KF.nachtragen(); const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.nachricht) KF.nachricht = d.nachricht; if (d.fehler) throw d; return d; }
     },
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
@@ -91,7 +101,7 @@
     },
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
     profil() {
-      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del', 'del1']) D(i).hidden = true;
+      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'nf', 'del', 'del1']) D(i).hidden = true; D('datm').textContent = D('nmsg').textContent = '';
       const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
       D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
@@ -156,6 +166,28 @@
     D('dnein').onclick = D('dnein2').onclick = leer; D('dja').onclick = () => { leer(); D('del').hidden = false; D('dwort').focus(); };
     D('dwort').oninput = () => { D('dok').disabled = !wort(); };
     D('del').onsubmit = async e => { e.preventDefault(); if (!wort()) return; if (!D('dpw').value) { D('dmsg').textContent = 'Bitte gib auch dein Passwort ein.'; return; } try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
+    D('nneu').onclick = () => { D('nf').hidden = !D('nf').hidden; D('nn').focus(); };
+    D('nf').onsubmit = async e => {
+      e.preventDefault(); const n = D('nn').value.trim(); if (!/^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$/.test(n)) { D('nmsg').textContent = MSG.nick; return; }
+      D('nmsg').textContent = 'Einen Moment …';
+      try {
+        await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(() => {});
+        const d = await rpc('umbenennen', { ...T(), p_pw: D('npw').value, p_neu: n });
+        if (d.fehler) { D('nmsg').textContent = d.fehler === 'warten' ? 'Das geht erst wieder ab ' + new Date(d.ab).toLocaleDateString('de-AT', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : { pw: 'Das Passwort stimmt nicht.', gleich: 'Dein Nickname darf nicht dein Passwort sein.', selbst: 'So heißt du schon.' }[d.fehler] || MSG[d.fehler] || MSG.netz; return; }
+        umziehen(d.nick); location.reload();
+      } catch (x) { D('nmsg').textContent = MSG.netz; }
+    };
+    /* Auskunft: alles, was zum Konto gespeichert ist, als Datei */
+    D('daten').onclick = async () => {
+      D('datm').textContent = 'Wird zusammengestellt …';
+      try {
+        const d = KF.nick ? await rpc('daten', T()) : { spielstand: S }; if (d.fehler) throw d;
+        const text = JSON.stringify({ hinweis: 'Alle Daten, die Kronfeste zu ' + (KF.nick ? 'deinem Konto' : 'deinem Gastspiel in diesem Browser') + ' gespeichert hat. Zweck, Empfänger, Speicherdauer und deine Rechte stehen unter https://' + ADR + '/recht.html' + (KF.nick ? '. Passwort und Wiederherstellungscode sind nur unlesbar gespeichert und deshalb nicht enthalten.' : '.'), ...d }, null, 2);
+        const name = 'Kronfeste Daten ' + (KF.nick || 'Gast') + '.txt', f = new File([text], name, { type: 'text/plain' });
+        if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); D('datm').textContent = ''; return; } catch (e) { if (e.name === 'AbortError') { D('datm').textContent = ''; return; } } }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); D('datm').textContent = 'Deine Daten wurden heruntergeladen.';
+      } catch (e) { D('datm').textContent = MSG.netz; }
+    };
     D('pwneu').onclick = () => { D('pwf').hidden = !D('pwf').hidden; D('pa').focus(); };
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;

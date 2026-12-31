@@ -2816,3 +2816,198 @@ end $function$;
 
 update kf.spieler s set gold_rahmen=least(gold_rahmen, 2000+3*kf.beute(least((stand->>'L')::int,gebiete+30),kf.stufe(stand,'mine'))), held_rahmen=least(held_rahmen,6*(12+2*least((stand->>'L')::int,gebiete+30)))
   where stand is not null and not exists(select 1 from kf.erfolg e where e.spieler=s.id and not (coalesce(s.stand->'er','{}'::jsonb) ? e.k));
+
+-- ==================== 1.20.4: Datenauskunft, Nickname aendern, Protokoll ohne geloeschte Namen ====================
+alter table kf.spieler add column if not exists nick_am timestamptz;
+alter table kf.vw_protokoll add column if not exists ziel bigint;
+create index if not exists vw_protokoll_ziel on kf.vw_protokoll(ziel);
+update kf.vw_protokoll v set ziel=s.id from kf.spieler s where v.ziel is null and lower(v.betrifft)=lower(s.nick);
+update kf.vw_protokoll set betrifft='Gelöschtes Konto', einzelheit='' where ziel is null and betrifft<>'' and betrifft !~ '^Meldung [0-9]+$';
+-- Ein frueherer Nickname bleibt 30 Tage reserviert, damit sich niemand als der Spieler ausgibt
+create table if not exists kf.altname(nick text primary key, spieler bigint not null references kf.spieler on delete cascade, bis timestamptz not null);
+create index if not exists altname_spieler on kf.altname(spieler);
+alter table kf.altname enable row level security;
+revoke all on kf.altname from public, anon, authenticated;
+
+-- Mit dem Konto verschwindet der Name auch aus dem Protokoll der Verwaltung
+create or replace function kf.konto_weg() returns trigger language plpgsql set search_path='' as $$
+begin update kf.vw_protokoll set betrifft='Gelöschtes Konto', einzelheit='', ziel=null where ziel=old.id; return old; end $$;
+drop trigger if exists konto_weg on kf.spieler;
+create trigger konto_weg before delete on kf.spieler for each row execute function kf.konto_weg();
+
+create or replace function public.kf_umbenennen(p_token text, p_pw text, p_neu text) returns json language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); s kf.spieler;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  select * into s from kf.spieler where id=i for update;
+  if p_neu is null or length(p_neu) > 16 or p_neu !~ '^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$' then return json_build_object('fehler','nick'); end if;
+  if lower(p_neu) ~ '(admin|moderator|kronfeste|hitler|nazi|fuck|hure|fotze|nigg|wichs)' then return json_build_object('fehler','verboten'); end if;
+  if s.gesperrt_bis > now() then return json_build_object('fehler','gesperrt'); end if;
+  if s.pw <> extensions.crypt(left(coalesce(p_pw,''),72), s.pw) then
+    update kf.spieler set fehlversuche = case when s.fehlversuche >= 9 then 0 else s.fehlversuche+1 end,
+      gesperrt_bis = case when s.fehlversuche >= 9 then now()+interval '15 minutes' end where id=i;
+    return json_build_object('fehler','pw'); end if;
+  if lower(p_pw)=lower(p_neu) then return json_build_object('fehler','gleich'); end if;
+  if p_neu = s.nick then return json_build_object('fehler','selbst'); end if;
+  if s.nick_am > now()-interval '30 days' then return json_build_object('fehler','warten','ab',s.nick_am+interval '30 days'); end if;
+  if exists(select 1 from kf.spieler where lower(nick)=lower(p_neu) and id<>i) or exists(select 1 from kf.altname where nick=lower(p_neu) and bis > now() and spieler<>i) then return json_build_object('fehler','vergeben'); end if;
+  begin update kf.spieler set nick=p_neu, nick_am=now(), fehlversuche=0 where id=i;
+  exception when unique_violation then return json_build_object('fehler','vergeben'); end;
+  delete from kf.altname where nick=lower(p_neu);
+  if lower(s.nick) <> lower(p_neu) then insert into kf.altname(nick,spieler,bis) values(lower(s.nick),i,now()+interval '30 days') on conflict(nick) do update set spieler=i, bis=excluded.bis; end if;
+  update kf.vw_protokoll set betrifft=p_neu where ziel=i;
+  update kf.vw_protokoll set wer=p_neu where wer=s.nick and exists(select 1 from kf.verwalter where spieler=i);
+  return json_build_object('ok',true,'nick',p_neu);
+end $$;
+
+-- Auskunft und Datenuebertragbarkeit: alles, was zu einem Konto gespeichert ist. Passwort und Code liegen nur unlesbar vor
+create or replace function public.kf_daten(p_token text) returns json language plpgsql stable security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token);
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  return json_build_object('erstellt_am',now(),
+    'konto',(select to_jsonb(s)-'pw'-'code'-'stand' from kf.spieler s where id=i),
+    'spielstand',(select stand from kf.spieler where id=i),
+    'statistik',(select to_jsonb(q)-'spieler' from kf.statistik q where spieler=i),
+    'erfolge',(select coalesce(json_agg(json_build_object('erfolg',k,'am',am) order by am),'[]'::json) from kf.erfolg where spieler=i),
+    'wochenrekorde',(select coalesce(json_agg(to_jsonb(w)-'spieler' order by montag),'[]'::json) from kf.woche w where spieler=i),
+    'wochenpruefungen',(select coalesce(json_agg(to_jsonb(w)-'spieler' order by montag),'[]'::json) from kf.wochenpruefung w where spieler=i),
+    'tagesergebnisse',(select coalesce(json_agg(to_jsonb(t)-'spieler' order by tag,art),'[]'::json) from kf.tageswertung t where spieler=i),
+    'tagessiege',(select coalesce(json_agg(json_build_object('tag',tag,'art',art) order by tag),'[]'::json) from kf.tagessieg where spieler=i),
+    'duelle',(select coalesce(json_agg(json_build_object('code',d.code,'selbst_gestartet',d.spieler=i,'regel',d.ks,'erstellt',d.erstellt,'bis',d.bis,'wert',m.wert,'besiegt',m.neben,'versuche',m.versuche,'am',m.am) order by d.erstellt),'[]'::json) from kf.duellant m join kf.duell d on d.id=m.duell where m.spieler=i),
+    'fehlermeldungen',(select coalesce(json_agg(json_build_object('am',am,'text',text,'technik',info,'erledigt',erledigt) order by am),'[]'::json) from kf.meldung where spieler=i),
+    'schummelpruefung',(select coalesce(json_agg(to_jsonb(p)-'spieler'-'id' order by am),'[]'::json) from kf.protokoll p where spieler=i),
+    'eintraege_der_verwaltung',(select coalesce(json_agg(json_build_object('am',am,'aktion',aktion,'einzelheit',einzelheit) order by am),'[]'::json) from kf.vw_protokoll where ziel=i),
+    'laufende_schlacht',(select json_build_object('angriff',(select to_jsonb(a)-'spieler'-'id' from kf.angriff a where spieler=i),'belagerung',(select to_jsonb(l)-'spieler'-'id' from kf.lauf l where spieler=i))),
+    'nachgereichte_schlachten',(select coalesce(json_agg(to_jsonb(n)-'spieler' order by tag),'[]'::json) from kf.nachtrag n where spieler=i),
+    'fruehere_nicknames',(select coalesce(json_agg(json_build_object('nickname',nick,'reserviert_bis',bis)),'[]'::json) from kf.altname where spieler=i),
+    'anmeldungen_gueltig_bis',(select coalesce(json_agg(bis order by bis),'[]'::json) from kf.sitzung where spieler=i));
+end $$;
+revoke execute on function public.kf_umbenennen(text,text,text), public.kf_daten(text), kf.konto_weg() from public;
+grant execute on function public.kf_umbenennen(text,text,text), public.kf_daten(text) to anon, authenticated;
+revoke all on function kf.konto_weg() from anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.kf_registrieren(p_nick text, p_pw text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint;
+begin
+  if p_nick is null or length(p_nick) > 16 or p_nick !~ '^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$' then return json_build_object('fehler','nick'); end if;
+  if lower(p_nick) ~ '(admin|moderator|kronfeste|hitler|nazi|fuck|hure|fotze|nigg|wichs)' then return json_build_object('fehler','verboten'); end if;
+  if p_pw is null or length(p_pw) < 8 or octet_length(p_pw) > 72 or lower(p_pw)=lower(p_nick) then return json_build_object('fehler','passwort'); end if;
+  if kf.zu_oft('neu',10) or (select count(*) from kf.spieler where erstellt > now()-interval '1 hour') >= 300
+     or (select count(*) from kf.spieler) >= 20000 then return json_build_object('fehler','voll'); end if;
+  if exists(select 1 from kf.spieler where lower(nick)=lower(p_nick)) or exists(select 1 from kf.altname where nick=lower(p_nick) and bis > now()) then return json_build_object('fehler','vergeben'); end if;
+  insert into kf.spieler(nick,pw) values(p_nick, extensions.crypt(p_pw, extensions.gen_salt('bf',10)))
+    on conflict do nothing returning id into i;
+  if i is null then return json_build_object('fehler','vergeben'); end if;
+  perform kf.merken('neu');
+  return json_build_object('token',kf.neue_sitzung(i),'nick',p_nick,'code',kf.neuer_code(i));
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.kf_laden(p_token text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.wer(p_token);
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  update kf.sitzung set bis=now()+interval '90 days' where hash=extensions.digest(p_token,'sha256');
+  return (select json_build_object('stand',stand,'nachricht',nachricht,'nick',nick) from kf.spieler where id=i);
+end $function$;
+
+CREATE OR REPLACE FUNCTION kf.einspielen(d jsonb, p_nick text)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare n int := 0; r kf.spieler; jetzt kf.spieler; neu jsonb;
+begin
+  for r in select x.* from jsonb_populate_recordset(null::kf.spieler, d->'spieler') x
+    -- Nach einer Namensaenderung steht in der Sicherung noch der alte Name, deshalb zaehlt die Kontonummer
+    where (p_nick is null or x.id=coalesce((select s.id from kf.spieler s where lower(s.nick)=lower(p_nick)), case when lower(x.nick)=lower(p_nick) then x.id end)) and not exists(select 1 from kf.geloescht g where g.id=x.id) loop
+    select * into jetzt from kf.spieler where id=r.id for update;
+    if found and p_nick is null then continue; end if;
+    -- hoehere rn: der wiederhergestellte Stand gewinnt gegen jede Kopie im Browser
+    neu := coalesce(r.stand, jetzt.stand);
+    neu := neu || jsonb_build_object('rn', least(9999, greatest(kf.ganz(coalesce(r.stand,'{}'::jsonb),'rn'), kf.ganz(coalesce(jetzt.stand,'{}'::jsonb),'rn'))+1), 'ts', floor(extract(epoch from now())*1000));
+    -- schon erhaltene Belohnungen gibt es nach einer Ruecksetzung kein zweites Mal
+    neu := neu || jsonb_build_object('er', kf.er_vereinen(neu->'er', (select jsonb_object_agg(e.k,1) from kf.erfolg e where e.spieler=r.id)));
+    if jetzt.id is not null then
+      update kf.spieler set stand=neu, rekord=r.rekord, rekord_am=r.rekord_am, gebiete=r.gebiete, sterne=r.sterne, geb_am=now(), gold_am=now(), gold_rahmen=0 where id=r.id;
+    else
+      if r.pw is null then continue; end if;
+      r.stand := neu; r.gold_am := now(); r.gold_rahmen := 0;
+      insert into kf.spieler overriding system value select r.* on conflict do nothing;
+      if not found then continue; end if;
+    end if;
+    n := n+1;
+    if jetzt.id is null then
+      insert into kf.statistik select q.* from jsonb_populate_recordset(null::kf.statistik, coalesce(d->'statistik','[]'::jsonb)) q where q.spieler=r.id on conflict do nothing;
+      insert into kf.erfolg select e.* from jsonb_populate_recordset(null::kf.erfolg, coalesce(d->'erfolg','[]'::jsonb)) e where e.spieler=r.id on conflict do nothing;
+    end if;
+    insert into kf.woche select w.* from jsonb_populate_recordset(null::kf.woche, coalesce(d->'woche','[]'::jsonb)) w where w.spieler=r.id on conflict do nothing;
+    insert into kf.wochenpruefung select w.* from jsonb_populate_recordset(null::kf.wochenpruefung, coalesce(d->'pruefung','[]'::jsonb)) w where w.spieler=r.id on conflict do nothing;
+  end loop;
+  return n;
+end $function$;
+
+CREATE OR REPLACE FUNCTION kf.aufraeumen()
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  delete from kf.sitzung where bis < now();
+  delete from kf.vw_sitzung where bis < now();
+  delete from kf.nachtrag where tag < kf.heute()-7;
+  delete from kf.meldung where am < now()-interval '6 months';
+  delete from kf.protokoll where zuletzt < now()-interval '30 days';
+  delete from kf.vw_protokoll where am < now()-interval '12 months';
+  delete from kf.wochenpruefung w where montag < kf.montag(now())-56 and spieler is distinct from kf.wochensieger(w.montag);
+  select kf.duelle_abrechnen();
+  select kf.tagessiege_abrechnen();
+  delete from kf.geloescht where am < now()-interval '15 days';
+  delete from kf.altname where bis < now();
+  insert into kf.geloescht(id) select id from kf.spieler where zuletzt < now()-interval '24 months' on conflict do nothing;
+  delete from kf.spieler where zuletzt < now()-interval '24 months' $function$;
+
+CREATE OR REPLACE FUNCTION public.kf_vwtun(p_token text, p_vw text, p_aktion text, p_ziel bigint, p_text text DEFAULT NULL::text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.verwalter_wer(p_token,p_vw); n text; d jsonb; e text := ''; t timestamptz;
+begin
+  if i is null then return json_build_object('fehler','abgelaufen'); end if;
+  if p_aktion = 'meldung' then
+    update kf.meldung set erledigt = not erledigt where id=p_ziel returning case when erledigt then 'erledigt' else 'wieder offen' end into e;
+    if not found then return json_build_object('fehler','unbekannt'); end if; n := 'Meldung '||p_ziel;
+  else
+    select nick into n from kf.spieler where id=p_ziel for update;
+    if n is null then return json_build_object('fehler','unbekannt'); end if;
+    if p_aktion = 'nachricht' then
+      e := left(trim(coalesce(p_text,'')),400); update kf.spieler set nachricht=nullif(e,'') where id=p_ziel;
+    elsif p_aktion = 'zurueck' then
+      begin t := p_text::timestamptz; exception when others then return json_build_object('fehler','zeit'); end;
+      select daten into d from (select am,daten from kf.stundensicherung union all select am,daten from kf.sicherung) x where abs(extract(epoch from x.am-t)) < 1 limit 1;
+      if d is null then return json_build_object('fehler','zeit'); end if;
+      if not exists(select 1 from jsonb_array_elements(d->'spieler') x where (x->>'id')::bigint=p_ziel and jsonb_typeof(x->'stand')='object') then return json_build_object('fehler','fehlt'); end if;
+      perform kf.sichern_stunde(); perform kf.einspielen(d,n); e := to_char(t at time zone 'Europe/Vienna','DD.MM.YYYY HH24:MI');
+    elsif p_aktion = 'rekord' then
+      select rekord||' s' into e from kf.spieler where id=p_ziel;
+      delete from kf.erfolg where spieler=p_ziel and k ~ '^r[0-9]'; delete from kf.woche where spieler=p_ziel; delete from kf.wochenpruefung where spieler=p_ziel and montag >= kf.montag(now())-7; update kf.spieler set rekord=0, rekord_am=null, stand=case when stand is null then null else jsonb_set(stand,'{best}','0') end where id=p_ziel;
+    elsif p_aktion = 'markierung' then
+      select auffaellig into e from kf.spieler where id=p_ziel; update kf.spieler set auffaellig='' where id=p_ziel;
+    else return json_build_object('fehler','aktion'); end if;
+  end if;
+  insert into kf.vw_protokoll(wer,aktion,betrifft,einzelheit,ziel) select nick,p_aktion,n,coalesce(e,''),case when p_aktion<>'meldung' then p_ziel end from kf.spieler where id=i;
+  return json_build_object('ok',true);
+end $function$;
+

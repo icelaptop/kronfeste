@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.20.3'; window.KF_MIN = '1.16.2';
+window.KF_VERSION = '1.20.4'; window.KF_MIN = '1.16.2';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -64,6 +64,16 @@ window.KF_CONFIG = {
     return d;
   }
   function drop() { try { localStorage.removeItem(SK); if (sess) { localStorage.removeItem('kronfeste1_' + sess.nick.toLowerCase()); localStorage.removeItem('kronfeste_offen_' + sess.nick.toLowerCase()); } } catch (e) {} }
+  /* Neuer Nickname, auch wenn er auf einem anderen Gerät geändert wurde: Spielstand im Browser mitnehmen */
+  function umziehen(neu) {
+    const a = sess.nick.toLowerCase(), b = neu.toLowerCase();
+    try {
+      if (a !== b) for (const k of ['kronfeste1_', 'kronfeste_offen_']) { const v = localStorage.getItem(k + a); if (v !== null) localStorage.setItem(k + b, v); }
+      localStorage.setItem(SK, JSON.stringify({ token: sess.token, nick: neu })); if (JSON.parse(localStorage.getItem(SK)).nick !== neu) return false;
+      if (a !== b) for (const k of ['kronfeste1_', 'kronfeste_offen_']) localStorage.removeItem(k + a);
+      return true;
+    } catch (e) { return false; }
+  }
   const T = () => ({ p_token: sess && sess.token });
   let gast = false; try { gast = !sess && localStorage.getItem('kronfeste_gast') === '1'; } catch (e) {}
   /* Die letzten technischen Fehler für eine Fehlermeldung merken, sie bleiben bis dahin im Browser */
@@ -72,7 +82,7 @@ window.KF_CONFIG = {
   const KF = window.KF = {
     nick: sess ? sess.nick : '', gast,
     doc: {
-      async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; KF.nachricht = d.nachricht || ''; return { exists: !!d.stand, data: () => d.stand }; },
+      async get() { const d = await rpc('laden', T()); if (d.fehler) throw d; if (d.nick && d.nick !== KF.nick && umziehen(d.nick)) { location.reload(); await new Promise(() => {}); } KF.nachricht = d.nachricht || ''; return { exists: !!d.stand, data: () => d.stand }; },
       async set(v) { await KF.nachtragen(); const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.nachricht) KF.nachricht = d.nachricht; if (d.fehler) throw d; return d; }
     },
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
@@ -141,7 +151,7 @@ window.KF_CONFIG = {
     },
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
     profil() {
-      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'del', 'del1']) D(i).hidden = true;
+      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'nf', 'del', 'del1']) D(i).hidden = true; D('datm').textContent = D('nmsg').textContent = '';
       const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
       D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
@@ -206,6 +216,28 @@ window.KF_CONFIG = {
     D('dnein').onclick = D('dnein2').onclick = leer; D('dja').onclick = () => { leer(); D('del').hidden = false; D('dwort').focus(); };
     D('dwort').oninput = () => { D('dok').disabled = !wort(); };
     D('del').onsubmit = async e => { e.preventDefault(); if (!wort()) return; if (!D('dpw').value) { D('dmsg').textContent = 'Bitte gib auch dein Passwort ein.'; return; } try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
+    D('nneu').onclick = () => { D('nf').hidden = !D('nf').hidden; D('nn').focus(); };
+    D('nf').onsubmit = async e => {
+      e.preventDefault(); const n = D('nn').value.trim(); if (!/^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$/.test(n)) { D('nmsg').textContent = MSG.nick; return; }
+      D('nmsg').textContent = 'Einen Moment …';
+      try {
+        await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(() => {});
+        const d = await rpc('umbenennen', { ...T(), p_pw: D('npw').value, p_neu: n });
+        if (d.fehler) { D('nmsg').textContent = d.fehler === 'warten' ? 'Das geht erst wieder ab ' + new Date(d.ab).toLocaleDateString('de-AT', { day: 'numeric', month: 'long', year: 'numeric' }) + '.' : { pw: 'Das Passwort stimmt nicht.', gleich: 'Dein Nickname darf nicht dein Passwort sein.', selbst: 'So heißt du schon.' }[d.fehler] || MSG[d.fehler] || MSG.netz; return; }
+        umziehen(d.nick); location.reload();
+      } catch (x) { D('nmsg').textContent = MSG.netz; }
+    };
+    /* Auskunft: alles, was zum Konto gespeichert ist, als Datei */
+    D('daten').onclick = async () => {
+      D('datm').textContent = 'Wird zusammengestellt …';
+      try {
+        const d = KF.nick ? await rpc('daten', T()) : { spielstand: S }; if (d.fehler) throw d;
+        const text = JSON.stringify({ hinweis: 'Alle Daten, die Kronfeste zu ' + (KF.nick ? 'deinem Konto' : 'deinem Gastspiel in diesem Browser') + ' gespeichert hat. Zweck, Empfänger, Speicherdauer und deine Rechte stehen unter https://' + ADR + '/recht.html' + (KF.nick ? '. Passwort und Wiederherstellungscode sind nur unlesbar gespeichert und deshalb nicht enthalten.' : '.'), ...d }, null, 2);
+        const name = 'Kronfeste Daten ' + (KF.nick || 'Gast') + '.txt', f = new File([text], name, { type: 'text/plain' });
+        if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); D('datm').textContent = ''; return; } catch (e) { if (e.name === 'AbortError') { D('datm').textContent = ''; return; } } }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); D('datm').textContent = 'Deine Daten wurden heruntergeladen.';
+      } catch (e) { D('datm').textContent = MSG.netz; }
+    };
     D('pwneu').onclick = () => { D('pwf').hidden = !D('pwf').hidden; D('pa').focus(); };
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;
@@ -366,12 +398,13 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 #skarte{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a1626b0;overflow:auto}#skarte>div{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:18px 20px 20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:8px}#skarte h2{font-size:28px;line-height:1.05;margin:0;text-align:center;overflow-wrap:anywhere}#skbild{width:112px;height:112px;margin:0 auto}#skarte p{margin:0;text-align:center}#skrang{font:21px/1.1 "Lilita One",Nunito,sans-serif;color:var(--wine)}#skheld:empty{display:none}#sktab{width:100%;border-collapse:separate;border-spacing:0 3px}#sktab th{font-size:15px;text-align:left;padding:3px 8px;font-weight:700}#sktab td,#sktab tr:first-child th:nth-child(n+2){text-align:right;width:31%;font-variant-numeric:tabular-nums;padding:3px 8px}#sktab .wn{overflow-wrap:anywhere;line-height:1.1}#sktab td.top{background:var(--gold);border-radius:8px;font-weight:800}
 #board .wer{all:unset;display:flex;align-items:center;gap:8px;cursor:pointer;width:100%;min-height:34px}#board .wer span{overflow-wrap:anywhere;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}#board .wer img{width:32px;height:32px;flex:none}#board .wer:focus-visible{outline:3px solid var(--wine);border-radius:8px}@media(max-width:350px){#board .wer{gap:4px;font-size:12.5px}#board .wer img{width:22px;height:22px}#board td:first-child{width:30px;padding-left:8px}}
 #profil,#teil{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a1626b0;overflow:auto}#profil>div,#teil>div{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}
-#profil h2,#teil h2{font-size:30px;line-height:1.05;margin:0;text-align:center;overflow-wrap:anywhere}#pgross{width:132px;height:132px;margin:0 auto}#prof img{width:40px;height:40px;display:block}#profil p{margin:0;text-align:center}#prang{font:24px/1 "Lilita One",Nunito,sans-serif;color:var(--wine)}#pweiter{font-size:14px}#pbar{height:12px;border-radius:6px;background:var(--sand);overflow:hidden}#pbar i{display:block;height:100%;background:var(--gold)}#profil #konto{text-align:center}#acc #kbtn{display:grid;gap:10px}#del1,#del{display:grid;gap:10px}#del1[hidden],#del[hidden]{display:none}#acc #dok:not(:disabled){background:#a3262f;color:#fff}#acc #weg{background:none;box-shadow:inset 0 0 0 2px var(--sand);color:#a3262f}
+#profil h2,#teil h2{font-size:30px;line-height:1.05;margin:0;text-align:center;overflow-wrap:anywhere}#pgross{width:132px;height:132px;margin:0 auto}#prof img{width:40px;height:40px;display:block}#profil p{margin:0;text-align:center}#prang{font:24px/1 "Lilita One",Nunito,sans-serif;color:var(--wine)}#pweiter{font-size:14px}#pbar{height:12px;border-radius:6px;background:var(--sand);overflow:hidden}#pbar i{display:block;height:100%;background:var(--gold)}#profil #konto{text-align:center}#acc #kbtn{display:grid;grid-template-columns:1fr 1fr;gap:10px}#acc #kbtn[hidden]{display:none}#acc #kbtn button{padding-inline:6px;font-size:16px;line-height:1.1}#acc #weg{grid-column:1/-1}#datm:empty{display:none}#datm{font-size:14px}#del1,#del{display:grid;gap:10px}#del1[hidden],#del[hidden]{display:none}#acc #dok:not(:disabled){background:#a3262f;color:#fff}#acc #weg{background:none;box-shadow:inset 0 0 0 2px var(--sand);color:#a3262f}
 #tbild{display:block;width:min(100%,300px,44vh);aspect-ratio:1;margin:0 auto;border-radius:14px;background:var(--sand)}#teil p{margin:0;text-align:center;font-size:15px}
 </style>
 <div id="skarte" hidden role="dialog" aria-modal="true" aria-labelledby="skname"><div><img id="skbild" alt=""><h2 id="skname"></h2><p id="skrang"></p><table id="sktab"></table><p id="skheld"></p><div id="skabz"></div><button id="skzu" class="main">Schließen</button></div></div>
 <div id="profil" hidden><div><img id="pgross" alt=""><h2 id="pnick"></h2><p id="prang"></p><div id="pbar"><i></i></div><p id="pweiter"></p>
-  <section id="acc"><p id="konto" role="status"></p><button id="perf">Erfolge und Statistik</button><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="raus">Abmelden</button><button id="pwneu">Passwort ändern</button><button id="cneu">Wiederherstellungscode</button><button id="weg">Konto löschen</button></div>
+  <section id="acc"><p id="konto" role="status"></p><button id="perf">Erfolge und Statistik</button><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="nneu">Nickname ändern</button><button id="pwneu">Passwort ändern</button><button id="cneu">Wiederher&shy;stellungscode</button><button id="raus">Abmelden</button><button id="weg">Konto löschen</button></div><button id="daten">Meine Daten herunterladen</button><p id="datm" role="status"></p>
+  <form id="nf" hidden><p>Das geht einmal in 30 Tagen. Dein alter Nickname bleibt so lange für dich reserviert.</p><label>Neuer Nickname<input id="nn" maxlength="16" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label>Passwort zur Bestätigung<input id="npw" type="password" maxlength="72" autocomplete="current-password"></label><p id="nmsg" role="status"></p><button>Nickname speichern</button></form>
   <form id="cf" hidden><p>Du bekommst einen neuen Code. Ein früherer gilt dann nicht mehr.</p><label>Passwort zur Bestätigung<input id="cpw" type="password" maxlength="72" autocomplete="current-password"></label><p id="cmsg" role="status"></p><button>Neuen Code anzeigen</button></form>
   <form id="pwf" hidden><label>Bisheriges Passwort<input id="pa" type="password" maxlength="72" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="pn" type="password" maxlength="72" autocomplete="new-password"></label><p id="pmsg" role="status"></p><button>Passwort speichern</button></form>
   <div id="del1" hidden><p><b>Möchtest du dein Konto wirklich löschen?</b> Spielstand, Rekorde und Nickname sind dann weg und lassen sich nicht zurückholen.</p><button type="button" id="dnein">Abbrechen</button><button type="button" id="dja">Ja, weiter</button></div><form id="del" hidden autocomplete="off"><p>Wenn du dein Konto wirklich löschen willst, gib jetzt <b>LÖSCHEN</b> und dein Passwort ein.</p><label>LÖSCHEN eintippen<input id="dwort" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><label>Passwort<input id="dpw" type="password" autocomplete="current-password"></label><p id="dmsg" role="status"></p><button type="button" id="dnein2">Abbrechen</button><button id="dok" disabled>Konto endgültig löschen</button></form></section><button id="przu">Schließen</button></div></div>
@@ -404,6 +437,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.20.4','Mehr Kontrolle über dein Konto',['Im Profil kannst du deinen Nickname ändern, einmal in 30 Tagen. Spielstand, Rekorde und Erfolge bleiben dir.','Mit „Meine Daten herunterladen“ bekommst du alles, was zu deinem Konto gespeichert ist, als Datei.','Der Datenschutztext ist ergänzt.']],
   ['1.20.3','Restzeit und Auto für die Heldenkraft',['Der Knopf der Heldenkraft zählt jetzt herunter und leuchtet auf, sobald sie wieder bereit ist.','Bei Angriffen auf Gebiete kannst du „Auto“ einschalten, dann löst dein Held sie selbst aus. In Belagerung und Arena entscheidest weiterhin du.','Die Zahl deiner Soldaten steht jetzt über dem Trupp und wird nicht mehr verdeckt.']],
   ['1.20.2','Erfolge besser erkennbar',['Ganz oben siehst du jetzt, welche drei Abzeichen auf deiner Spielerkarte stehen. In der Liste sind sie golden hinterlegt.','Bei geschafften Erfolgen steht, wann du sie geholt hast.']],
   ['1.20.1','Technische Verbesserungen',['Verbesserungen im Hintergrund.','Die Spielerkarte lässt sich auch auf kleinen Handys wieder ohne Scrollen schließen.']],
