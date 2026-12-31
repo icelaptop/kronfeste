@@ -23,7 +23,7 @@ Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe. Spiel
 
 ## Fehlerhafte Version zurücknehmen
 
-Jede Version ist auf GitHub markiert (`v1.14.2`). `python3 zurueck.py v1.14.2 1.15.1` stellt den alten Spielcode unter einer neuen, höheren Nummer bereit, damit auch offene Spiele wechseln. Danach prüfen, einchecken und hochladen. Die Datenbank bleibt dabei unverändert.
+Commits neuer Spielversionen beginnen mit `Version 1.15.0:`, darüber findet das Skript sie wieder. `python3 zurueck.py 1.14.2 1.15.1` stellt den alten Spielcode unter einer neuen, höheren Nummer bereit, damit auch offene Spiele wechseln. Danach prüfen, einchecken und hochladen. Die Datenbank bleibt dabei unverändert.
 
 ## Selbst betreiben
 
