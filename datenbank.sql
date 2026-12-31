@@ -1215,3 +1215,190 @@ begin
   if zuviel > 0 then return json_build_object('ok',true,'zuviel',zuviel::bigint); end if;
   return json_build_object('ok',true);
 end $$;
+
+-- 1.14.3 (nur Server): Gast-Uebernahme begrenzt, stuendliche Sicherung, Wiederherstellen gewinnt gegen den Browser, Schummelprotokoll
+create table if not exists kf.protokoll(
+  id bigint generated always as identity primary key,
+  spieler bigint not null references kf.spieler on delete cascade,
+  am timestamptz not null default now(), zuletzt timestamptz not null default now(),
+  art text not null, anzahl int not null default 1, betrag numeric not null, moeglich numeric not null, gebiet int not null);
+create index if not exists protokoll_spieler on kf.protokoll(spieler, am desc);
+alter table kf.protokoll enable row level security;
+revoke all on kf.protokoll from public, anon, authenticated;
+
+-- Wiederholte Versuche innerhalb von 10 Minuten werden zu einem Eintrag zusammengefasst
+create or replace function kf.notieren(p bigint, p_art text, p_betrag numeric, p_moeglich numeric, p_gebiet int) returns void language plpgsql set search_path='' as $$
+begin
+  update kf.protokoll set anzahl=anzahl+1, zuletzt=now(), betrag=greatest(betrag, round(p_betrag))
+    where id = (select id from kf.protokoll where spieler=p and art=p_art and zuletzt > now()-interval '10 minutes' order by id desc limit 1);
+  if not found then
+    insert into kf.protokoll(spieler,art,betrag,moeglich,gebiet) values(p, p_art, round(p_betrag), round(p_moeglich), p_gebiet);
+  end if;
+end $$;
+
+-- Was ein Gast bis Gebiet l hoechstens erspielt haben kann, samt reichlich Einnahmen der Goldmine
+create or replace function kf.gast_rahmen(l int, mine int) returns numeric language sql immutable set search_path='' as $$
+  select 3000 + 2400*(mine+.3*least(l,101)) + (select coalesce(sum(kf.beute(g,mine)),0) from generate_series(1, least(l,101)) g) $$;
+
+create or replace function kf.gast_pruefen(p jsonb) returns jsonb language plpgsql immutable set search_path='' as $$
+declare l int := (p->>'L')::int; s jsonb := p; f numeric := 1; g int; b jsonb;
+begin
+  if l > 101 then
+    l := 101; s := s || jsonb_build_object('L',l);
+  end if;
+  if jsonb_typeof(s->'st')='object' then
+    s := jsonb_set(s,'{st}',(select coalesce(jsonb_object_agg(k,v),'{}'::jsonb) from jsonb_each(s->'st') x(k,v) where k ~ '^[0-9]{1,4}$' and k::int < l));
+  end if;
+  g := least(kf.stufe(p,'burg'), 3+l/4); b := null;
+  loop
+    b := (select jsonb_object_agg(k, case when k='burg' then 1+floor((g-1)*f)::int else 1+floor((least(kf.stufe(p,k), 3*g)-1)*f)::int end)
+          from unnest(array['burg','kas','schm','sch','mine','held']) k);
+    exit when kf.baukosten(jsonb_build_object('b',b)) <= kf.gast_rahmen(l, (b->>'mine')::int) or f < .01;
+    f := f*.95;
+  end loop;
+  if exists(select 1 from jsonb_each_text(b) x where x.value::int < kf.stufe(p,x.key)) then s := jsonb_set(s,'{b}',b); end if;
+  return s;
+end $$;
+
+create table if not exists kf.stundensicherung(am timestamptz primary key default now(), spieler int not null, daten jsonb not null);
+alter table kf.stundensicherung enable row level security;
+revoke all on kf.stundensicherung from public, anon, authenticated;
+
+-- Ohne Zugangsdaten: geloeschte oder verlorene Konten kommen nur aus der naechtlichen Sicherung zurueck
+create or replace function kf.sichern_stunde() returns text language plpgsql set search_path='' as $$
+declare n int; alt timestamptz;
+begin
+  select count(*) into n from kf.spieler;
+  if (select coalesce(sum(length(stand::text)),0) from kf.spieler) > 20000000 then return 'Zu gross für stündliche Sicherung'; end if;
+  insert into kf.stundensicherung(am,spieler,daten) values(now(), n, jsonb_build_object('spieler',
+    (select coalesce(jsonb_agg(to_jsonb(s)-'pw'-'code'),'[]'::jsonb) from kf.spieler s))) on conflict do nothing;
+  delete from kf.stundensicherung where am < now()-interval '48 hours';
+  while (select count(*) > 2 and sum(pg_column_size(daten)) > 80000000 from kf.stundensicherung) loop
+    select min(am) into alt from kf.stundensicherung; delete from kf.stundensicherung where am=alt;
+  end loop;
+  return n||' Spieler gesichert';
+end $$;
+
+create or replace function kf.einspielen(d jsonb, p_nick text) returns int language plpgsql set search_path='' as $$
+declare n int := 0; r kf.spieler; jetzt kf.spieler; neu jsonb;
+begin
+  for r in select x.* from jsonb_populate_recordset(null::kf.spieler, d->'spieler') x
+    where (p_nick is null or lower(x.nick)=lower(p_nick)) and not exists(select 1 from kf.geloescht g where g.id=x.id) loop
+    select * into jetzt from kf.spieler where id=r.id for update;
+    if found and p_nick is null then continue; end if;
+    -- hoehere rn: der wiederhergestellte Stand gewinnt gegen jede Kopie im Browser
+    neu := coalesce(r.stand, jetzt.stand);
+    neu := neu || jsonb_build_object('rn', least(9999, greatest(coalesce((r.stand->>'rn')::int,0), coalesce((jetzt.stand->>'rn')::int,0))+1), 'ts', floor(extract(epoch from now())*1000));
+    if jetzt.id is not null then
+      update kf.spieler set stand=neu, rekord=r.rekord, rekord_am=r.rekord_am, gebiete=r.gebiete, sterne=r.sterne, geb_am=now(), gold_am=now(), gold_rahmen=0 where id=r.id;
+    else
+      if r.pw is null then continue; end if;
+      r.stand := neu; r.gold_am := now(); r.gold_rahmen := 0;
+      insert into kf.spieler overriding system value select r.* on conflict do nothing;
+      if not found then continue; end if;
+    end if;
+    n := n+1;
+    insert into kf.woche select w.* from jsonb_populate_recordset(null::kf.woche, coalesce(d->'woche','[]'::jsonb)) w where w.spieler=r.id on conflict do nothing;
+  end loop;
+  return n;
+end $$;
+
+create or replace function kf.wiederherstellen(p_tag date, p_nick text default null) returns text language plpgsql set search_path='' as $$
+declare d jsonb;
+begin
+  select daten into d from kf.sicherung where tag=p_tag;
+  if d is null then return 'Keine Sicherung vom '||p_tag; end if;
+  return kf.einspielen(d, p_nick)||' Konten wiederhergestellt';
+end $$;
+
+-- Letzte Stundensicherung vor dem Zeitpunkt, nur fuer einen bestimmten Spieler
+create or replace function kf.wiederherstellen_stunde(p_zeit timestamptz, p_nick text) returns text language plpgsql set search_path='' as $$
+declare d jsonb; t timestamptz;
+begin
+  if p_nick is null then return 'Bitte einen Nickname angeben'; end if;
+  select daten, am into d, t from kf.stundensicherung where am <= p_zeit order by am desc limit 1;
+  if d is null then return 'Keine Stundensicherung vor diesem Zeitpunkt'; end if;
+  return kf.einspielen(d, p_nick)||' Konten wiederhergestellt, Stand '||to_char(t at time zone 'Europe/Vienna','DD.MM.YYYY HH24:MI');
+end $$;
+
+create or replace function kf.aufraeumen() returns void language sql set search_path='' as $$
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  delete from kf.sitzung where bis < now();
+  delete from kf.meldung where am < now()-interval '6 months';
+  delete from kf.protokoll where zuletzt < now()-interval '30 days';
+  delete from kf.geloescht where am < now()-interval '30 days';
+  insert into kf.geloescht(id) select id from kf.spieler where zuletzt < now()-interval '24 months' on conflict do nothing;
+  delete from kf.spieler where zuletzt < now()-interval '24 months' $$;
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+  mine int; n int := 0; lg int; rate numeric; ruhe numeric; sek numeric; rahmen numeric; mehr numeric; zuviel numeric := 0; s jsonb; gekuerzt boolean := false; roh jsonb := p_stand;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 6000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' or coalesce(p_stand->>'gold','0') !~ '^[0-9]{1,10}$'
+     or jsonb_typeof(coalesce(p_stand->'b','{}'::jsonb))<>'object' then return json_build_object('fehler','stand'); end if;
+  if exists(select 1 from jsonb_each_text(coalesce(p_stand->'b','{}'::jsonb)) x where coalesce(x.value,'') !~ '^[0-9]{1,3}$') then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  if a.stand is not null and (case when coalesce(p_stand->>'rn','') ~ '^[0-9]{1,4}$' then (p_stand->>'rn')::int else 0 end) <> coalesce((a.stand->>'rn')::int,0) then
+    return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht);
+  end if;
+  if a.stand is null then
+    p_stand := kf.gast_pruefen(p_stand); gekuerzt := p_stand is distinct from roh;
+    if gekuerzt then
+      perform kf.markieren(i,'gast');
+      perform kf.notieren(i, 'gast', kf.vermoegen(roh)-kf.vermoegen(p_stand), kf.gast_rahmen((p_stand->>'L')::int, kf.stufe(p_stand,'mine')), (roh->>'L')::int);
+    end if;
+  end if;
+  s := p_stand;
+  l := (p_stand->>'L')::int;
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 250-heute));
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+    mine := least(kf.stufe(p_stand,'mine'), kf.stufe(a.stand,'mine')+3);
+    lg := least(l, a.gebiete+plus+30);
+    if plus > 0 then n := greatest(plus, least(l-al, floor(extract(epoch from now()-a.geb_am)/50)::int)); end if;
+    rate := .4*kf.beute(lg,mine)/50;                 -- Wiederholungen, Belagerung, Aufgaben, je Sekunde
+    ruhe := (mine + .3*lg)/60;                       -- Mine und Sterne, je Sekunde
+    sek := greatest(0, extract(epoch from now()-coalesce(a.gold_am, now()-interval '5 minutes')));
+    rahmen := least(900*rate + 28800*ruhe, coalesce(a.gold_rahmen,0) + sek*rate + least(sek,28800)*ruhe);
+    rahmen := rahmen + n*kf.beute(lg,mine);
+    mehr := kf.vermoegen(p_stand) - kf.vermoegen(a.stand);
+  else
+    mine := kf.stufe(p_stand,'mine'); rate := 0;
+    rahmen := kf.gast_rahmen(l, mine);
+    mehr := kf.vermoegen(p_stand);
+  end if;
+  if mehr > rahmen + 500 then
+    zuviel := ceil(mehr - rahmen);
+    perform kf.notieren(i, case when zuviel > coalesce((p_stand->>'gold')::numeric,0) and a.stand is not null then 'abgelehnt' else 'gestrichen' end, zuviel, rahmen, l);
+    if zuviel > 900*rate + 5000 then perform kf.markieren(i,'gold'); end if;
+    if zuviel > coalesce((p_stand->>'gold')::numeric,0) then
+      if a.stand is not null then return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht); end if;
+      zuviel := coalesce((p_stand->>'gold')::numeric,0);
+    end if;
+    s := jsonb_set(p_stand, '{gold}', to_jsonb(coalesce((p_stand->>'gold')::bigint,0) - zuviel::bigint));
+    mehr := rahmen;
+  end if;
+  rahmen := greatest(0, rahmen - greatest(0, mehr));
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  update kf.spieler set stand=s, gold_rahmen=rahmen, gold_am=now(), zuletzt=now(), gebiete=gebiete+plus, sterne=kf.sterne(p_stand, a.gebiete+plus), uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if heute+plus > 150 then perform kf.markieren(i,'vielegebiete'); end if;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  if gekuerzt then return json_build_object('fehler','gold','stand',s); end if;
+  if zuviel > 0 then return json_build_object('ok',true,'zuviel',zuviel::bigint); end if;
+  return json_build_object('ok',true);
+end $$;
+
+revoke all on function kf.notieren(bigint,text,numeric,numeric,int), kf.gast_rahmen(int,int), kf.gast_pruefen(jsonb), kf.sichern_stunde(), kf.einspielen(jsonb,text), kf.wiederherstellen(date,text), kf.wiederherstellen_stunde(timestamptz,text), kf.aufraeumen() from public, anon, authenticated;
+
+do $$ begin
+  if exists(select 1 from pg_extension where extname='pg_cron') then
+    perform cron.schedule('kronfeste-stunde','5 * * * *','select kf.sichern_stunde()');
+  end if;
+end $$;
