@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.20.3','Restzeit und Auto für die Heldenkraft',['Der Knopf der Heldenkraft zählt jetzt herunter und leuchtet auf, sobald sie wieder bereit ist.','Bei Angriffen auf Gebiete kannst du „Auto“ einschalten, dann löst dein Held sie selbst aus. In Belagerung und Arena entscheidest weiterhin du.','Die Zahl deiner Soldaten steht jetzt über dem Trupp und wird nicht mehr verdeckt.']],
   ['1.20.2','Erfolge besser erkennbar',['Ganz oben siehst du jetzt, welche drei Abzeichen auf deiner Spielerkarte stehen. In der Liste sind sie golden hinterlegt.','Bei geschafften Erfolgen steht, wann du sie geholt hast.']],
   ['1.20.1','Technische Verbesserungen',['Verbesserungen im Hintergrund.','Die Spielerkarte lässt sich auch auf kleinen Handys wieder ohne Scrollen schließen.']],
   ['1.20.0','Erfolge und Statistik',['Sammle 24 Erfolge und bekomm für jeden einmalig Gold. Was du schon geschafft hast, zählt sofort mit.','In deinem Profil siehst du jetzt auch deine Statistik, zum Beispiel besiegte Gegner und deine Siegquote. Gezählt wird ab diesem Update.','Wähl bis zu drei Abzeichen für deine Spielerkarte. Dort stehen jetzt auch deine Tagessiege.']],

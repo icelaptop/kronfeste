@@ -74,7 +74,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #tut{position:absolute;top:104px;left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 28px));background:var(--paper);border-radius:16px;padding:12px 14px 6px;box-shadow:0 0 0 3px var(--gold),0 5px 0 3px var(--ink);text-align:center}#tut p{margin:0;font-size:17px;line-height:1.3}#tut button{background:none;min-height:36px;padding:4px 10px;font:600 14px Nunito,sans-serif;text-decoration:underline}
 #hint{position:absolute;z-index:2;bottom:182px;left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 28px));background:var(--paper);border-radius:16px;padding:12px 14px 6px;box-shadow:0 0 0 3px var(--gold),0 5px 0 3px var(--ink);text-align:center}@media(max-height:640px){#hint{padding:8px 12px 2px}#hint.eins{bottom:26px}#hint p{font-size:15px!important}}#hint p{margin:0;font-size:17px;line-height:1.3}#hint button{background:none;min-height:36px;padding:4px 10px;font:600 14px Nunito,sans-serif;text-decoration:underline}.puls{animation:puls .8s infinite alternate}@keyframes puls{to{opacity:.35}}#fight.ruf2{animation:ruf2 .7s infinite alternate}@keyframes ruf2{to{box-shadow:0 4px 0 #b9791a,0 0 0 7px #ffffffaa}}
 #skill.ruf{animation:ruf .7s infinite alternate}@keyframes ruf{to{transform:scale(1.18);box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold),0 0 0 9px #ffc23d88}}
-#skill i{position:absolute;inset:0;background:#1a0a12cc;transform-origin:bottom;transform:scaleY(0)}#skill span{position:relative;white-space:pre}
+#skill i{position:absolute;inset:0;background:#1a0a12cc;transform-origin:bottom;transform:scaleY(0)}#skill span{position:relative;white-space:pre}#skz{position:absolute;inset:7px 0 auto;font:400 34px/1 "Lilita One",Nunito,sans-serif;color:#fff;text-align:center;font-variant-numeric:tabular-nums}#skill.laedt span{position:absolute;inset:auto 0 12px;font-size:10px;line-height:1.05}#skill.bereit{animation:bereit .5s 2 alternate}@keyframes bereit{to{transform:scale(1.14);box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold),0 0 0 8px #ffc23daa}}@media(prefers-reduced-motion:reduce){#skill.bereit{animation:none}}
+#auto{position:absolute;right:max(14px,calc(50vw - 290px));bottom:calc(108px + var(--unten,0px));width:78px;min-height:44px;padding:0;border-radius:14px;font-size:15px;background:var(--ink);color:var(--paper);box-shadow:inset 0 0 0 2px #ffffff40}#auto.an{background:var(--gold);color:var(--ink);box-shadow:0 3px 0 var(--ink)}
 </style>
 <div id="battle" hidden>
   <canvas id="cv" aria-label="Schlachtfeld"></canvas>
@@ -85,7 +86,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   </div>
   <div id="ziele" hidden><div id="uhr" role="timer"><b id="uhrt"></b><span id="uhrz"></span></div><div id="tref"><b id="treft"></b><span id="trefz"></span></div></div>
   <div id="tut" hidden><p id="tutt" aria-live="polite"></p><button id="tutx">Überspringen</button></div>
-  <button id="skill"><i id="cool"></i><span id="skn"></span></button>
+  <button id="skill"><i id="cool"></i><span id="skn"></span><b id="skz" aria-hidden="true"></b></button><button id="auto" hidden></button>
 </div>
 
 <style>
