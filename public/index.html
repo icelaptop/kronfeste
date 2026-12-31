@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.16.0'; window.KF_MIN = '1.14.2';
+window.KF_VERSION = '1.16.1'; window.KF_MIN = '1.14.2';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -367,6 +367,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.16.1','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
   ['1.16.0','Sechs neue Bögen',['Ab Stufe 8 warten neue Bögen mit eigenen Kräften: Frost, Sturm, Schatten, Sonne, Kometen und zuletzt der Götterbogen.','Nach dem Götterbogen sammelst du Sterne für deinen Bogen.','Als App am Homescreen wird der Name des Bogens nicht mehr von der Bildschirmecke abgeschnitten.']],
   ['1.15.0','Spielerkarten und neue Ränge',['Tippe im Highscore auf einen Namen und vergleiche dich mit anderen Spielern. Der bessere Wert ist golden.','Vier neue Ränge mit eigenem Porträt: Sagenheld, Drachenfürst, Sternenkönig und Ewiger Kaiser.','Im Highscore siehst du den Rang jedes Spielers als kleines Porträt.','Am Computer kannst du bei der Anmeldung sofort lostippen.']],
   ['1.14.4','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
@@ -616,7 +617,7 @@ function status(s){CL.st=s;const e=$('saved');if(e)e.textContent={load:'Spielsta
 async function push(){
   if(!CL.ready||CL.busy||!CL.dirty)return;
   CL.busy=true;CL.dirty=false;status('busy');let ok=true;
-  try{const d=await CL.doc.set(JSON.parse(JSON.stringify(S)));if(d&&d.zuviel>0){S.gold=Math.max(0,S.gold-d.zuviel);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(mode==='hub'&&!$('hub').hidden)scene()}}catch(e){ok=false;CL.dirty=true;if(e&&e.fehler==='gold'&&e.stand){S=sauber(e.stand);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}CL.busy=CL.dirty=false;status('ok');if(mode==='hub'&&!$('hub').hidden)hub();return}if(e&&e.fehler==='veraltet'){CL.busy=CL.dirty=false;return pull()}}
+  try{const d=await CL.doc.set(JSON.parse(JSON.stringify(S)));if(d&&(d.zuviel>0||d.hx)){if(d.hx)S.hx=d.hx.map(Number);S.gold=Math.max(0,S.gold-(d.zuviel||0));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(mode==='hub'&&!$('hub').hidden)scene()}}catch(e){ok=false;CL.dirty=true;if(e&&e.fehler==='gold'&&e.stand){S=sauber(e.stand);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}CL.busy=CL.dirty=false;status('ok');if(mode==='hub'&&!$('hub').hidden)hub();return}if(e&&e.fehler==='veraltet'){CL.busy=CL.dirty=false;return pull()}}
   CL.busy=false;status(ok?'ok':'err');
   if(CL.dirty)setTimeout(push,ok?0:5000);
 }

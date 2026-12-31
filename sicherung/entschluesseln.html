@@ -1,0 +1,23 @@
+<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Kronfeste Sicherung entschlüsseln</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>body{font:17px/1.5 system-ui,sans-serif;max-width:620px;margin:30px auto;padding:0 16px;color:#3a1626;background:#fff8ee}textarea,input{width:100%;box-sizing:border-box;font:inherit;padding:10px;margin:4px 0 14px;border:2px solid #d9c3a5;border-radius:10px}textarea{height:130px}button{font:inherit;font-weight:700;padding:12px 20px;border:0;border-radius:12px;background:#ffc23d}#m{font-weight:700}</style>
+<h1>Sicherung entschlüsseln</h1><p>Alles bleibt auf diesem Computer. Die Seite kann keine Daten verschicken.</p>
+<label>Datei wählen<input id="f" type="file"></label><label>oder den Text einfügen (beginnt mit KF1.)<textarea id="t"></textarea></label>
+<label>Passwort<input id="p" type="password" autocomplete="off"></label><button id="b">Entschlüsseln</button><p id="m" role="status"></p>
+<script>
+const $ = i => document.getElementById(i), E = new TextEncoder();
+$('f').onchange = async () => { if ($('f').files[0]) $('t').value = await $('f').files[0].text(); };
+$('b').onclick = async () => {
+  try {
+    const s = $('t').value.trim(); if (!s.startsWith('KF1.')) throw 0;
+    const u = Uint8Array.from(atob(s.slice(4)), c => c.charCodeAt(0));
+    const k0 = await crypto.subtle.importKey('raw', E.encode($('p').value), 'HKDF', false, ['deriveBits']);
+    const roh = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: u.slice(0, 16), info: E.encode('sicherung') }, k0, 256);
+    const k = await crypto.subtle.importKey('raw', roh, 'AES-GCM', false, ['decrypt']);
+    const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(16, 28) }, k, u.slice(28));
+    const j = await new Response(new Response(klar).body.pipeThrough(new DecompressionStream('gzip'))).json();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j)], { type: 'application/json' })); a.download = 'kronfeste-sicherung-' + j.tag + '.json'; a.textContent = 'Datei speichern';
+    $('m').textContent = 'Geschafft: ' + j.spieler + ' Spieler vom ' + j.tag + '. '; $('m').append(a);
+  } catch (e) { $('m').textContent = 'Das hat nicht geklappt. Stimmt das Passwort und ist der Text vollständig?'; }
+};
+</script></html>

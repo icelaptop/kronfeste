@@ -21,6 +21,10 @@ Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe. Spiel
 1. Dateien in `quelle/` ändern und die Nummer in `quelle/version.js` hochzählen. Offene Spiele bekommen dann einen Hinweis.
 2. `python3 bauen.py` ausführen und alles einchecken.
 
+## Zweite Datensicherung
+
+`sicherung/worker.js` läuft als Cloudflare Worker, holt jede Nacht die Sicherung, verschlüsselt sie und bewahrt sie 14 Tage auf. Das Passwort (mindestens 24 Zeichen) wird nur in Cloudflare als Geheimnis `PASSWORT` eingetragen, in der Datenbank liegt nur ein Fingerabdruck davon (`kf.zugang`). `sicherung/entschluesseln.html` öffnet eine Kopie lokal im Browser.
+
 ## Fehlerhafte Version zurücknehmen
 
 Commits neuer Spielversionen beginnen mit `Version 1.15.0:`, darüber findet das Skript sie wieder. `python3 zurueck.py 1.14.2 1.15.1` stellt den alten Spielcode unter einer neuen, höheren Nummer bereit, damit auch offene Spiele wechseln. Danach prüfen, einchecken und hochladen. Die Datenbank bleibt dabei unverändert.

@@ -1448,3 +1448,113 @@ begin
   select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'rekord',rekord,'gebiete',gebiete,'sterne',sterne,'ich',id is not distinct from i) order by platz),'[]'::json))
   from r where platz<=100 or id is not distinct from i);
 end $$;
+
+-- 1.16.1: Heldenerfahrung pruefen, Zugang fuer die zweite Datensicherung
+alter table kf.spieler add column if not exists held_rahmen numeric;
+
+create or replace function kf.helden_ok(s jsonb) returns boolean language sql immutable set search_path='' as $$
+  select case when s->'hx' is null then true when jsonb_typeof(s->'hx')<>'array' or jsonb_array_length(s->'hx')>4 then false
+    else not exists(select 1 from jsonb_array_elements_text(s->'hx') x where coalesce(x,'') !~ '^[0-9]{1,8}$') end $$;
+create or replace function kf.erfahrung(s jsonb, i int) returns numeric language sql immutable set search_path='' as $$
+  select case when coalesce(s->'hx'->>i,'') ~ '^[0-9]{1,8}$' then (s->'hx'->>i)::numeric else 0 end $$;
+create or replace function kf.helden_plus(alt jsonb, neu jsonb) returns numeric language sql immutable set search_path='' as $$
+  select sum(greatest(0, kf.erfahrung(neu,i)-kf.erfahrung(alt,i))) from generate_series(0,3) i $$;
+create or replace function kf.helden_kuerzen(alt jsonb, neu jsonb, anteil numeric) returns jsonb language sql immutable set search_path='' as $$
+  select jsonb_agg((case when kf.erfahrung(neu,i) > kf.erfahrung(alt,i) then kf.erfahrung(alt,i)+floor((kf.erfahrung(neu,i)-kf.erfahrung(alt,i))*anteil) else kf.erfahrung(neu,i) end)::bigint order by i) from generate_series(0,3) i $$;
+
+create or replace function public.kf_speichern(p_token text, p_stand jsonb) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+  mine int; n int := 0; lg int; rate numeric; ruhe numeric; sek numeric; rahmen numeric; mehr numeric; zuviel numeric := 0; s jsonb; gekuerzt boolean := false; roh jsonb := p_stand; xneu numeric; xrahmen numeric := 0; hneu jsonb;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 6000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' or coalesce(p_stand->>'gold','0') !~ '^[0-9]{1,10}$'
+     or jsonb_typeof(coalesce(p_stand->'b','{}'::jsonb))<>'object' then return json_build_object('fehler','stand'); end if;
+  if exists(select 1 from jsonb_each_text(coalesce(p_stand->'b','{}'::jsonb)) x where coalesce(x.value,'') !~ '^[0-9]{1,3}$') then return json_build_object('fehler','stand'); end if;
+  if not kf.helden_ok(p_stand) then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  if a.stand is not null and (case when coalesce(p_stand->>'rn','') ~ '^[0-9]{1,4}$' then (p_stand->>'rn')::int else 0 end) <> coalesce((a.stand->>'rn')::int,0) then
+    return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht);
+  end if;
+  if a.stand is null then
+    p_stand := kf.gast_pruefen(p_stand); gekuerzt := p_stand is distinct from roh;
+    if gekuerzt then
+      perform kf.markieren(i,'gast');
+      perform kf.notieren(i, 'gast', kf.vermoegen(roh)-kf.vermoegen(p_stand), kf.gast_rahmen((p_stand->>'L')::int, kf.stufe(p_stand,'mine')), (roh->>'L')::int);
+    end if;
+  end if;
+  s := p_stand;
+  l := (p_stand->>'L')::int;
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 250-heute));
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+    mine := least(kf.stufe(p_stand,'mine'), kf.stufe(a.stand,'mine')+3);
+    lg := least(l, a.gebiete+plus+30);
+    if plus > 0 then n := greatest(plus, least(l-al, floor(extract(epoch from now()-a.geb_am)/50)::int)); end if;
+    rate := .4*kf.beute(lg,mine)/50;                 -- Wiederholungen, Belagerung, Aufgaben, je Sekunde
+    ruhe := (mine + .3*lg)/60;                       -- Mine und Sterne, je Sekunde
+    sek := greatest(0, extract(epoch from now()-coalesce(a.gold_am, now()-interval '5 minutes')));
+    rahmen := least(900*rate + 28800*ruhe, coalesce(a.gold_rahmen,0) + sek*rate + least(sek,28800)*ruhe);
+    rahmen := rahmen + n*kf.beute(lg,mine);
+    mehr := kf.vermoegen(p_stand) - kf.vermoegen(a.stand);
+  else
+    mine := kf.stufe(p_stand,'mine'); rate := 0;
+    rahmen := kf.gast_rahmen(l, mine);
+    mehr := kf.vermoegen(p_stand);
+  end if;
+  -- Heldenerfahrung waechst hoechstens so schnell, wie das Spiel sie hergibt
+  xneu := kf.helden_plus(case when a.stand is null then '{}'::jsonb else a.stand end, p_stand);
+  if a.stand is null then xrahmen := 500 + 2*(12*least(l,101) + least(l,101)*(least(l,101)+1));
+  else xrahmen := least(1800*(12+2*lg)/30.0, coalesce(a.held_rahmen, 600*(12+2*lg)/30.0) + sek*(12+2*lg)/30.0) + n*(12+2*lg); end if;
+  if xneu > xrahmen + 20 then
+    perform kf.notieren(i, 'helden', xneu-xrahmen, xrahmen, l);
+    if xneu > 2*xrahmen + 2000 then perform kf.markieren(i,'helden'); end if;
+    hneu := kf.helden_kuerzen(case when a.stand is null then '{}'::jsonb else a.stand end, p_stand, xrahmen/xneu);
+    p_stand := jsonb_set(p_stand,'{hx}',hneu); s := p_stand; xneu := xrahmen;
+  end if;
+  xrahmen := greatest(0, xrahmen - xneu);
+  if mehr > rahmen + 500 then
+    zuviel := ceil(mehr - rahmen);
+    perform kf.notieren(i, case when zuviel > coalesce((p_stand->>'gold')::numeric,0) and a.stand is not null then 'abgelehnt' else 'gestrichen' end, zuviel, rahmen, l);
+    if zuviel > 900*rate + 5000 then perform kf.markieren(i,'gold'); end if;
+    if zuviel > coalesce((p_stand->>'gold')::numeric,0) then
+      if a.stand is not null then return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht); end if;
+      zuviel := coalesce((p_stand->>'gold')::numeric,0);
+    end if;
+    s := jsonb_set(p_stand, '{gold}', to_jsonb(coalesce((p_stand->>'gold')::bigint,0) - zuviel::bigint));
+    mehr := rahmen;
+  end if;
+  rahmen := greatest(0, rahmen - greatest(0, mehr));
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  update kf.spieler set stand=s, held_rahmen=xrahmen, gold_rahmen=rahmen, gold_am=now(), zuletzt=now(), gebiete=gebiete+plus, sterne=kf.sterne(p_stand, a.gebiete+plus), uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if heute+plus > 150 then perform kf.markieren(i,'vielegebiete'); end if;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  if gekuerzt then return json_build_object('fehler','gold','stand',s); end if;
+  if zuviel > 0 or hneu is not null then return json_strip_nulls(json_build_object('ok',true,'zuviel',nullif(zuviel::bigint,0),'hx',hneu)); end if;
+  return json_build_object('ok',true);
+end $$;
+
+-- Nur der Fingerabdruck (SHA-256) des Zugangs liegt hier, der Zugang selbst entsteht aus dem Passwort des Betreibers
+create table if not exists kf.zugang(id int primary key default 1 check(id=1), abdruck text not null check(abdruck ~ '^[0-9a-f]{64}$'), zuletzt timestamptz);
+alter table kf.zugang enable row level security;
+revoke all on kf.zugang from public, anon, authenticated;
+
+create or replace function public.kf_sicherung(p_zugang text) returns json
+language plpgsql security definer set search_path='' as $$
+declare r kf.sicherung;
+begin
+  if p_zugang is null or length(p_zugang)<>64 then return json_build_object('fehler','zugang'); end if;
+  update kf.zugang set zuletzt=now() where abdruck=encode(extensions.digest(p_zugang,'sha256'),'hex');
+  if not found then return json_build_object('fehler','zugang'); end if;
+  select * into r from kf.sicherung order by tag desc limit 1;
+  if r.tag is null then return json_build_object('fehler','leer'); end if;
+  return json_build_object('tag',r.tag,'am',r.am,'spieler',r.spieler,'daten',r.daten);
+end $$;
+revoke execute on function public.kf_sicherung(text) from public;
+grant execute on function public.kf_sicherung(text) to anon;
+revoke all on function kf.helden_ok(jsonb), kf.erfahrung(jsonb,int), kf.helden_plus(jsonb,jsonb), kf.helden_kuerzen(jsonb,jsonb,numeric) from public, anon, authenticated;

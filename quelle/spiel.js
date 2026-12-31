@@ -19,7 +19,7 @@ function status(s){CL.st=s;const e=$('saved');if(e)e.textContent={load:'Spielsta
 async function push(){
   if(!CL.ready||CL.busy||!CL.dirty)return;
   CL.busy=true;CL.dirty=false;status('busy');let ok=true;
-  try{const d=await CL.doc.set(JSON.parse(JSON.stringify(S)));if(d&&d.zuviel>0){S.gold=Math.max(0,S.gold-d.zuviel);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(mode==='hub'&&!$('hub').hidden)scene()}}catch(e){ok=false;CL.dirty=true;if(e&&e.fehler==='gold'&&e.stand){S=sauber(e.stand);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}CL.busy=CL.dirty=false;status('ok');if(mode==='hub'&&!$('hub').hidden)hub();return}if(e&&e.fehler==='veraltet'){CL.busy=CL.dirty=false;return pull()}}
+  try{const d=await CL.doc.set(JSON.parse(JSON.stringify(S)));if(d&&(d.zuviel>0||d.hx)){if(d.hx)S.hx=d.hx.map(Number);S.gold=Math.max(0,S.gold-(d.zuviel||0));try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(mode==='hub'&&!$('hub').hidden)scene()}}catch(e){ok=false;CL.dirty=true;if(e&&e.fehler==='gold'&&e.stand){S=sauber(e.stand);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){}CL.busy=CL.dirty=false;status('ok');if(mode==='hub'&&!$('hub').hidden)hub();return}if(e&&e.fehler==='veraltet'){CL.busy=CL.dirty=false;return pull()}}
   CL.busy=false;status(ok?'ok':'err');
   if(CL.dirty)setTimeout(push,ok?0:5000);
 }
