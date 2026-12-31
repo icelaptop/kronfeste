@@ -1,5 +1,5 @@
 /* Freunde herausfordern: Beide kämpfen mit gleicher Burg, gleichem Helden und gleicher Regel. Der Link gilt sieben Tage */
-var DK='kronfeste_duell',DZEIT=0,DPLAN=null;
+var DK='kronfeste_duell',DZEIT=0,DPLAN=null,DUELLNEU=[];
 /* Ein geöffneter Link wird gemerkt, bis der Spieler angemeldet ist oder als Gast spielt */
 (()=>{const m=/^#duell=([A-Za-z0-9]{10})$/.exec(location.hash);if(!m)return;history.replaceState(null,'',location.pathname);try{localStorage.setItem(DK,m[1].toUpperCase())}catch(e){DPLAN=m[1].toUpperCase()}})();
 addEventListener('hashchange',()=>{const m=/^#duell=([A-Za-z0-9]{10})$/.exec(location.hash);if(!m)return;history.replaceState(null,'',location.pathname);if(mode==='hub'&&(KF.nick||KF.gast)){alleZu();duellZeigen(m[1].toUpperCase())}else try{localStorage.setItem(DK,m[1].toUpperCase())}catch(e){}});
@@ -52,6 +52,7 @@ async function duelleZeigen(){
   alleZu();const L=$('dliste');L.textContent='Wird geladen …';$('duelle').hidden=false;$('hub').hidden=true;$('dneu').hidden=!KF.nick;
   if(!KF.nick){L.textContent='Mit einem Konto siehst du hier alle deine Duelle. Herausforderungen annehmen kannst du auch als Gast.';return}
   let d;try{d=await KF.duelle(true)}catch(e){d=null}if(!d||!d.liste){L.textContent='Dafür brauchst du eine Verbindung zum Server.';return}
+  DUELLNEU=[];scene();
   L.textContent='';if(!d.liste.length)L.textContent='Noch keine Duelle. Fordere einen Freund heraus!';
   for(const x of d.liste){
     const s=document.createElement('section'),h=document.createElement('h3'),k=document.createElement('small'),p=wochenPlan({ks:x.ks,held:x.held,th:x.th}),z=(t,c)=>{const e=document.createElement('p');e.textContent=t;if(c)e.className=c;s.append(e)},b=(t,f,m)=>{const e=document.createElement('button');e.textContent=t;if(m)e.className='main';e.onclick=f;s.append(e)};
@@ -63,13 +64,12 @@ async function duelleZeigen(){
   }
 }
 function duelleWeg(){$('duelle').hidden=true;$('hub').hidden=false}
-/* Beim Besuch in der Burg: neue Ergebnisse von Freunden melden, höchstens alle zwei Minuten nachsehen */
-async function duellNeues(){
-  if(!KF.nick||Date.now()-DZEIT<12e4)return;DZEIT=Date.now();let d;try{d=await KF.duelle(false)}catch(e){return}if(!d||!d.liste)return;
-  const n=[];for(const x of d.liste)if(x.selbst)for(const f of x.freunde)if(f.neu)n.push((f.nick||'Ein Gast')+' hat '+f.wert+' s geschafft, '+(f.vorn?'das schlägt deine '+x.wert+' s.':'du liegst mit '+x.wert+' s vorn.'));
-  if(!n.length||mode!=='hub'||$('hub').hidden||!$('veil').hidden){if(n.length)DZEIT=0;return}
-  KF.duelle(true).catch(()=>{});card('Neues von deinen Duellen',n.slice(0,3).join(' ')+(n.length>3?' Und '+(n.length-3)+' weitere.':''),[['Duelle ansehen',duelleZeigen,M],['Schließen',shut]]);
+/* Beim Besuch in der Burg: neue Ergebnisse von Freunden zählen, höchstens alle zwei Minuten nachsehen. Die Arena zeigt die Zahl */
+function duelleMerken(d){
+  const n=[];for(const x of d.liste)if(x.selbst)for(const f of x.freunde)if(f.neu)n.push((f.nick||'Ein Gast')+' hat '+f.wert+'\u00a0s geschafft, '+(f.vorn?'das schlägt deine '+x.wert+'\u00a0s':'du liegst mit '+x.wert+'\u00a0s vorn'));
+  const neu=n.length!==DUELLNEU.length;DUELLNEU=n;if(neu&&mode==='hub'&&!$('hub').hidden)scene();
 }
+async function duellNeues(){if(!KF.nick||Date.now()-DZEIT<12e4)return;DZEIT=Date.now();const d=await still(()=>KF.duelle(false));if(d&&d.liste)duelleMerken(d)}
 function duellHub(){const c=duellCode(true);if(c){duellZeigen(c);return true}return false}
 function duelleStart(){
   $('dzu').onclick=duelleWeg;$('dneu').onclick=()=>{duelleWeg();duellNeu()};

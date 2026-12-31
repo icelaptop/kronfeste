@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.19.0','Die Arena',['Vor deiner Burg steht jetzt eine Arena. Dort findest du Wochenprüfung, Tagesschlacht und Duelle an einem Ort, das Schild „Heute“ gibt es nicht mehr.','Eine goldene Zahl an der Arena zeigt dir, wenn eine neue Wochenprüfung läuft oder ein Freund dein Duell gespielt hat.','Den Turm des Tages findest du jetzt im Heldenturm.']],
   ['1.18.0','Freunde herausfordern',['Leg eine Zeit vor und schick deinem Freund den Link. Ihr kämpft mit derselben Burg, demselben Helden und derselben Regel.','Dein Freund kann sofort antreten, auch ohne Konto. In der Burg erfährst du, wie es ausgegangen ist.','Du findest die Duelle am Schild „Heute“ bei deiner Burg. Gewonnene Duelle stehen auf der Spielerkarte.']],
   ['1.17.1','Wochenprüfung aus dem Highscore',['Startest du die Wochenprüfung im Highscore, siehst du jetzt gleich das Spiel. Vorher blieb der Highscore davor liegen.']],
   ['1.17.0','Wochenprüfung',['Alle kämpfen mit derselben Burg und demselben Helden, jede Woche unter einer anderen Regel. Deine Ausbauten zählen nicht, nur dein Können.','Du hast bis Sonntag um Mitternacht beliebig viele Versuche. Wer gewinnt, trägt in der nächsten Woche eine Krone im Highscore.','Du findest sie im Highscore und am Schild „Heute“ bei deiner Burg.']],

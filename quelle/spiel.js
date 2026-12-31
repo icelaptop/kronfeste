@@ -1,9 +1,9 @@
 /* ---------- Spielstand ---------- */
 var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCase():'*gast'),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE');
-var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
+var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
-  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,31);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
   r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2,3].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
   r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
   r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
@@ -665,6 +665,17 @@ function draw(g,now){
 }
 
 /* ---------- Burgszene ---------- */
+/* Arena am Ende des Weges, eine goldene Zahl zeigt Neues */
+function arenaBild(schild,neu){
+  const tor=(x,y,w,h,f)=>P(`M${x-w/2} ${y}v${w/2-h}a${w/2} ${w/2} 0 0 1 ${w} 0V${y}Z`,f),el=(x,y,a,b,f)=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}"/>`;
+  return `<g role="button" tabindex="0" data-t="arena" aria-label="Arena${neu?', '+neu+' neu':''}"><rect x="138" y="428" width="124" height="86" fill="#0000"/><g transform="translate(200 497) scale(.84) translate(-200 -526)">`
+    +el(200,522,74,12,'#3a162633')+el(200,478,66,20,'#b89a8c')+el(200,480,55,14.5,'#f0d49a')+el(200,483,46,10,'#e3bf7c')
+    +P('M134 478a66 20 0 0 0 132 0v30a66 18 0 0 1 -132 0Z','#e5d8cf')+P('M222 497.500q44 -6 44 -19.500v30q0 10 -44 16.500Z','#bfa9aa')+P('M134 478a66 20 0 0 0 132 0v6a66 20 0 0 1 -132 0Z','#a32a4c')
+    +[[148,508,9],[164,515,11],[236,515,11],[252,508,9]].map(([x,y,w])=>tor(x,y,w,17,'#3a1626')).join('')+tor(200,526,26,29,'#5a3426')+tor(200,526,20,25,'#3a1626')+P('M194 526v-20M200 526v-24M206 526v-20','none','stroke="#7a4a30" stroke-width="2.500"')
+    +[142,258].map(x=>P(`M${x-1.5} 468v-26h3v26Z`,'#3a1626')+P(`M${x+1.5} 442l17 6l-17 6Z`,'#ffc23d')).join('')
+    +'<g transform="translate(200 474)">'+P('M-15 6L11 -9M15 6L-11 -9','none','stroke="#f4f6fb" stroke-width="3.500" stroke-linecap="round"')+P('M-13 1l5 7M13 1l-5 7','none','stroke="#5a3426" stroke-width="3" stroke-linecap="round"')+'</g></g>'
+    +schild(200,510,'Arena')+(neu?`<g transform="translate(236 502)"><circle r="11" fill="#ffc23d" stroke="#3a1626" stroke-width="2"/><text y="5" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#3a1626">${Math.min(neu,9)}</text></g>`:'')+'</g>';
+}
 var P=(d,f,x='')=>`<path d="${d}" fill="${f}" ${x}/>`;
 function box(x,y,w,h,a,b){return P(`M${x} ${y}h${w}v${h}h${-w}Z`,a)+P(`M${x+w*.62} ${y}h${w*.38}v${h}h${-w*.38}Z`,b)}
 function roof(x,y,w,h,a='#a32a4c',b='#7c1f3c'){return P(`M${x} ${y}L${x+w/2} ${y-h}L${x+w} ${y}Z`,a)+P(`M${x+w*.62} ${y}L${x+w/2} ${y-h}L${x+w} ${y}Z`,b)}
@@ -685,17 +696,17 @@ var SPOT={burg:[200,205,1.12],kas:[82,295,1],schm:[320,295,1],held:[200,345,1],s
 function scene(){
   $('hub').classList.toggle('silvester',fest());
   let o=(fest()?'':`<circle cx="318" cy="60" r="34" fill="#fff1c2"/>`)+P('M-900 250L-300 90L-120 190L20 70L130 170L260 60L400 190L560 80L760 180L1300 90V300H-900Z','#cf7a7a')+P('M-900 260Q-300 150 0 205T420 190T1300 230V340H-900Z','#b8653f')+P('M-900 1500V300Q-200 200 80 218Q200 190 330 218Q700 220 1300 300V1500Z','#94a34a')+P('M-900 1500V420Q0 330 200 395T1300 400V1500Z','#7d9040');
-  const T=[[8,240],[392,244],[-40,300],[440,310],[12,380],[388,372],[-90,250],[490,250],[-60,430],[460,430],[-160,330],[560,330],[150,480],[245,490]],C=[['#e08a3a','#c26a28'],['#d4572f','#ad3f27'],['#efb04a','#d08a30']];
+  const T=[[8,240],[392,244],[-40,300],[440,310],[12,380],[388,372],[-90,250],[490,250],[-60,430],[460,430],[-160,330],[560,330]],C=[['#e08a3a','#c26a28'],['#d4572f','#ad3f27'],['#efb04a','#d08a30']];
   T.forEach(([x,y],i)=>{const [a,b]=C[i%3];o+=P(`M${x-3} ${y}h6v-16h-6Z`,'#5a3426')+`<ellipse cx="${x}" cy="${y-28}" rx="15" ry="19" fill="${a}"/><ellipse cx="${x+5}" cy="${y-26}" rx="9" ry="14" fill="${b}"/>`});
   o+=P('M200 212V545M200 262Q150 262 100 300M200 262Q250 262 305 300M200 405Q150 405 95 448M200 405Q250 405 300 448','none','stroke="#e8c98f" stroke-width="16" stroke-linecap="round"');
   for(const k in SPOT){
     const [x,y,z]=SPOT[k],l=S.b[k],ok=S.gold>=cost(k)&&!capped(k),f=z*(k==='burg'?1:1+Math.min(l-1,9)*.025),n=`${BLD[k].n} ${l}`,w=n.length*7.4+18,yy=y+(k==='burg'?20:24);
     o+=`<g role="button" tabindex="0" data-k="${k}" aria-label="${n}, Stufe ${l}">${HINW===1&&k==='kas'?`<ellipse class="puls" cx="${x}" cy="${y-22}" rx="66" ry="56" fill="#ffc23d55" stroke="#ffc23d" stroke-width="5"/>`:''}<ellipse cx="${x}" cy="${y+4}" rx="${k==='burg'?112:50}" ry="12" fill="#3a162633"/><g transform="translate(${x} ${y}) scale(${f})">${ART[k](l)}</g><rect x="${x-w/2}" y="${yy-12}" width="${w}" height="23" rx="11" fill="#3a1626"/><text x="${x}" y="${yy+4.5}" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#fff4e0">${n}</text>${ok?`<g transform="translate(${x+w/2+4} ${yy-8})"><circle r="11" fill="#ffc23d"/><path d="M0 -6L6 1H2.500V6H-2.500V1H-6Z" fill="#3a1626"/></g>`:''}</g>`;
   }
-  /* Heldenturm und Tagesaufgaben stehen neben der Burg, ab fünf eroberten Gebieten */
+  /* Heldenturm ab fünf eroberten Gebieten, Arena von Anfang an */
   const auf=S.L>5,schild=(x,y,t)=>{const w=t.length*7.4+16;return`<rect x="${x-w/2}" y="${y-12}" width="${w}" height="23" rx="11" fill="#3a1626"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#fff4e0">${t}</text>`};
   o+=`<g role="button" tabindex="0" data-t="turm" aria-label="Heldenturm" transform="translate(-2 -9)"><rect x="8" y="118" width="76" height="118" fill="#0000"/><ellipse cx="46" cy="212" rx="30" ry="8" fill="#3a162633"/>`+box(28,136,36,76,'#cfc3dd','#9b8bb5')+P('M24 132h44v9h-44Z','#7f6f9c')+P('M23 133L46 98L69 133Z',auf?'#5b3a9e':'#6b6278')+P('M52 133L46 98L69 133Z',auf?'#432878':'#544c60')+[154,172].map(y=>P(`M42 ${y+8}v-7q4 -7 8 0v7Z`,'#3a1626')).join('')+P('M39 212v-13q7 -10 14 0v13Z','#3a1626')+schild(46,226,auf?'Turm '+S.tu:'Turm')+'</g>';
-  o+=`<g role="button" tabindex="0" data-t="tag" aria-label="Tagesaufgaben für alle" transform="translate(2 -9)"><rect x="318" y="150" width="76" height="86" fill="#0000"/><ellipse cx="354" cy="212" rx="30" ry="8" fill="#3a162633"/>`+P('M330 212v-46h6v46ZM372 212v-46h6v46Z','#5a3426')+P('M326 160h56v36h-56Z',auf?'#8a5426':'#6e6259')+P('M331 164h46v28h-46Z',auf?'#fff4e0':'#c9bfb0')+P('M354 167l3.500 7 7.500 1 -5.500 5.300 1.400 7.700 -6.900 -3.700 -6.900 3.700 1.400 -7.700 -5.500 -5.300 7.500 -1Z',auf?'#ffc23d':'#a89c8c')+P('M322 160L354 146L386 160Z',auf?'#a32a4c':'#7a6d70')+schild(354,226,'Heute')+'</g>';
+  o+=arenaBild(schild,arenaNeu());
   const rn=ready();$('tn').hidden=!rn;$('tn').textContent=rn;
   $('pbild').src=portrait(stufe());
   $('scene').innerHTML=o;$('gold').textContent=S.gold<1e6?num(S.gold):(Math.floor(S.gold/1e4)/100).toLocaleString('de-DE')+' Mio.';$('rank').textContent=rank()+', '+(S.L-1)+(S.L===2?' Gebiet':' Gebiete')+' erobert';
@@ -718,7 +729,8 @@ function heim(){STILL=true;hub();STILL=false;shut()}
 var TIPP=[
   [2,2,'Landkarte und Sterne',()=>'In jedem Gebiet gibt es drei Sterne: für den Sieg, für Tempo und für wenige Treffer. Sterne bringen dir jede Stunde Gold und Ruhm für deinen Rang. Fehlende holst du auf der Landkarte nach.',['Zur Landkarte',()=>{shut();map()}]],
   [4,3,'Belagerung',()=>'Hier kommen endlos Gegner. Halte so lange durch, wie du kannst. Deine beste Zeit '+(KF.nick?'kommt in den Highscore.':'kommt in den Highscore, sobald du ein Konto hast.'),['Belagerung starten',()=>start('endlos')]],
-  [8,5,'Heldenturm und Heute',()=>'Neben deiner Burg ist jetzt mehr los. Links wartet der Heldenturm, ein Rätsel zum Knobeln. Rechts auf der Tafel findest du jeden Tag einen Turm und eine Schlacht, bei denen alle dieselben Bedingungen haben.',['Zum Heldenturm',()=>{shut();extra('turm')}]],
+  [32,4,'Die Arena',()=>S.tip&8?'„Heute“ ist umgezogen. Wochenprüfung, Tagesschlacht und Duelle findest du jetzt in der Arena vor deiner Burg, den Turm des Tages im Heldenturm links neben der Burg. Eine goldene Zahl an der Arena zeigt dir, wenn es Neues gibt.':'Hier zählt nur dein Können, denn alle kämpfen mit derselben Burg. Miss dich in der Wochenprüfung oder fordere Freunde heraus. Eine goldene Zahl zeigt dir, wenn es Neues gibt.',['Zur Arena',()=>arena()]],
+  [8,5,'Der Heldenturm',()=>'Links neben deiner Burg ist der Heldenturm jetzt offen, ein Rätsel zum Knobeln. Dort wartet auch jeden Tag ein Turm, der für alle gleich ist. In der Arena kannst du ab jetzt die Tagesschlacht spielen.',['Zum Heldenturm',()=>{shut();extra('turm')}]],
   [16,10,'Sonderregeln',()=>'Ab jetzt hat jedes Gebiet eine Sonderregel. Im nächsten ist es '+regel(S.L).n+'. '+regel(S.L).d+'. Du siehst die Regel in der Schlacht oben unter dem Gebietsnamen.',['Verstanden',()=>shut()]]];
 var tippOffen=()=>(!(S.tip&1)&&S.L>1)||TIPP.some(t=>!(S.tip&t[0])&&S.L>t[1]);
 function tippZeigen(){
@@ -867,7 +879,7 @@ function finish(){
   }else{
     const t=Math.floor(g.t),r=!g.tag&&t>S.best;if(r)S.best=t;save();
     if(g.tag&&g.tag.duell)return duellEnde(g,t,c,up);
-    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zu den Tagesaufgaben',()=>{heim();tage()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Freund herausfordern',()=>{heim();duellNeu()}],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
+    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zur Arena',()=>{heim();arena()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Freund herausfordern',()=>{heim();duellNeu()}],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
@@ -915,7 +927,7 @@ for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&
 cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pageshow',e=>{if(e.persisted)VERL=true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
-function extra(t){if(S.L<6&&t==='tag')return card('Heute','Turm des Tages und Tagesschlacht öffnen sich, sobald du 5 Gebiete erobert hast. Das hier geht schon jetzt:',[['Wochenprüfung',()=>pruefung(),{main:1,sub:'Gleiche Burg für alle, die ganze Woche lang'}],['Duelle',duelleZeigen,{sub:'Fordere deine Freunde heraus'}],['Schließen',shut]]);if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
+function extra(t){if(t==='arena')return arena();if(S.L<6)return card('Heldenturm','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);turmMenue()}
 $('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}
