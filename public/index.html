@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.12.0'; window.KF_MIN = '1.3.0';
+window.KF_VERSION = '1.12.1'; window.KF_MIN = '1.3.0';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -311,6 +311,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.12.1','Unsichtbare Figuren behoben',['Nach einer längeren Pause konnten Fässer, Soldaten und Gegner unsichtbar sein. Das ist behoben, danke für die Meldung!']],
   ['1.12.0','Silvester auf der Kronfeste',['Vom 31. Dezember bis zum 2. Jänner steigt über Burg und Schlachtfeld ein Feuerwerk auf. In den Einstellungen und in der Pause kannst du es an diesen Tagen abschalten.']],
   ['1.11.0','Heldenturm leichter zu verstehen',['Im Heldenturm zeigen Türen, wohin du gehen kannst, und dein Held läuft sichtbar zum nächsten Raum.','Konto löschen fragt jetzt zweimal nach, damit nichts aus Versehen verloren geht.']],
   ['1.10.0','Besserer Einstieg',['Nach einer Niederlage siehst du, welches Gebäude dir gerade am meisten hilft.','Neue Spieler werden nach dem ersten Sieg durch den Burgausbau geführt und bekommen kurze Hinweise, sobald etwas Neues wichtig wird.','Die Einführung lässt sich in den Einstellungen wiederholen.']],
@@ -414,6 +415,7 @@ var RB={t:'<path d="M20 6h8v8l8 14a9 9 0 0 1-8 14H20a9 9 0 0 1-8-14l8-14Z" fill=
 var BILDER={},bildVon=(k,f)=>BILDER[k]=BILDER[k]||f();
 function zellBild(a,v,p0,c){return a==='g'?bildVon('g'+T.th+(v>p0*6?1:(c*7+v)%3===0?3:0),()=>art(T.th).f[v>p0*6?1:(c*7+v)%3===0?3:0].toDataURL()):'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'+RB[a]+'</svg>')}
 function turmStart(tag){
+  frisch();
   const t=tag?TAG.turm:turmBauen(S.tu);audio();shut();
   T={...t,tag,th:tag?new Date(TAG.tag).getDate()%8:(S.tu-1)%8,weg:[],par:null,fertig:false};$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
 }
@@ -772,17 +774,19 @@ function takt(){
 setInterval(takt,120);
 
 /* ---------- Figuren ---------- */
-function mk(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;const q=c.getContext('2d');q.lineJoin=q.lineCap='round';f(q);return c}
+function mk(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;const q=c.getContext('2d');q.lineJoin=q.lineCap='round';f(q);c.addEventListener('contextlost',()=>{VERL=true});return c}
+var VERL=false,VERLT=0;
 function el(q,x,y,a,b,c,r=0){q.fillStyle=c;q.beginPath();q.ellipse(x,y,Math.max(0,a),Math.max(0,b),r,0,7);q.fill()}
 function pa(q,d,c,s,w){const p=new Path2D(d);if(c){q.fillStyle=c;q.fill(p)}if(s){q.strokeStyle=s;q.lineWidth=w;q.stroke(p)}}
 /* Wache von hinten: Umhang, Federbarett, Bogen quer */
-var guard=[['#a32a4c','#7c1f3c','#fff4e0'],['#a32a4c','#7c1f3c','#ffc23d'],['#5b3a9e','#432878','#ffc23d']].map(([a,b,t])=>mk(110,120,q=>{
+var guardNeu=()=>[['#a32a4c','#7c1f3c','#fff4e0'],['#a32a4c','#7c1f3c','#ffc23d'],['#5b3a9e','#432878','#ffc23d']].map(([a,b,t])=>mk(110,120,q=>{
   el(q,55,112,32,7,'#0002');pa(q,'M42 96v14M68 96v14',null,'#3a2a22',11);
   pa(q,'M55 42C34 46 26 72 24 100Q55 112 86 100C84 72 76 46 55 42Z',a);pa(q,'M55 42C76 46 84 72 86 100Q74 106 62 107C70 82 68 56 55 42Z',b);
   pa(q,'M25 92Q55 105 85 92L86 100Q55 112 24 100Z',t);
   el(q,55,32,18,18,'#6b4226');pa(q,'M32 26Q34 6 56 6T80 24Q56 34 32 26Z',a);pa(q,'M56 6Q78 6 80 24Q70 29 58 29Q66 16 56 6Z',b);pa(q,'M36 20Q18 6 26 -2Q42 0 46 14Z',t);
   pa(q,'M10 52Q55 22 100 52',null,'#8a5426',6);pa(q,'M10 52L100 52',null,'#fff4e0',2);
 }));
+var guard=guardNeu();
 /* Moorling */
 function bog(q,a,b,big){
   el(q,50,112,30,7,'#0002');pa(q,'M38 96v13M62 96v13',null,b,12);
@@ -897,13 +901,14 @@ function kraken(q){
 }
 /* Helden von hinten für die Schlacht, Brustbild für die Halle */
 var HF=[['#d9472b','#a62f1f','#ff9a3c','#7a2a1c'],['#3f8a4a','#2b6536','#c99a55','#5a3a22'],['#3b7fc4','#2a5c96','#eef6fb','#c3d9e8'],['#c98a1f','#96621a','#6b3f1c','#4a2a12']];
-var heroS=HF.map(([a,b,hair,h2],i)=>mk(150,170,q=>{
+var heroSNeu=()=>HF.map(([a,b,hair,h2],i)=>mk(150,170,q=>{
   q.translate(20,20);el(q,55,140,38,8,'#0003');pa(q,'M42 116v22M68 116v22',null,'#3a2a22',12);
   pa(q,'M55 48C26 54 16 88 12 128Q55 146 98 128C94 88 84 54 55 48Z',a);pa(q,'M55 48C84 54 94 88 98 128Q80 136 62 138C76 104 72 68 55 48Z',b);pa(q,'M13 118Q55 136 97 118L98 128Q55 146 12 128Z','#ffc23d');
   if(i===1){pa(q,'M55 4C28 4 24 34 30 54Q55 64 80 54C86 34 82 4 55 4Z',a);pa(q,'M55 4C82 4 86 34 80 54Q70 59 60 60C72 40 68 16 55 4Z',b);pa(q,'M2 62Q55 10 108 62',null,'#7a4a24',8);pa(q,'M2 62L108 62',null,'#fff4e0',2);el(q,92,40,11,14,'#8a5a34');el(q,92,28,8,8,'#fff4e0');pa(q,'M99 27l7 3-7 3Z','#ffc23d')}
   else{pa(q,i?'M55 6C28 6 28 40 24 92Q55 104 86 92C82 40 82 6 55 6Z':'M55 6C28 6 26 36 18 74L34 66L38 84L52 70L62 86L72 68L92 74C84 36 82 6 55 6Z',hair);pa(q,i?'M55 6C82 6 82 40 86 92Q76 97 64 98C74 60 72 26 55 6Z':'M55 6C82 6 84 36 92 74L72 68L66 78C76 50 70 22 55 6Z',i?h2:'#e06a24');
     pa(q,'M36 22Q55 12 74 22',null,'#ffc23d',6);pa(q,'M104 34V138',null,'#7a4a24',7);if(i===3){pa(q,'M104 20V44',null,'#7a4a24',7);pa(q,'M78 -8H130V24H78Z','#9aa5b1');pa(q,'M104 -8H130V24H104Z','#6f7a87');pa(q,'M78 -2H130M78 18H130',null,'#ffc23d',4)}else if(i)pa(q,'M104 -10L118 14L104 40L90 14Z','#8fd4ff','#ffffff',3);else{pa(q,'M104 -12Q124 10 114 28Q104 40 94 28Q86 12 104 -12Z','#ff8a3c');pa(q,'M104 6Q114 18 108 28Q104 32 99 27Q96 18 104 6Z','#ffe08a')}}
 }));
+var heroS=heroSNeu();
 function face(i){const [a,b,hair,h2]=HF[i];return mk(120,120,q=>{
   el(q,60,60,58,58,['#ffd9a0','#dfe6b8','#cfe6f5','#f3d3a4'][i]);q.beginPath();q.arc(60,60,58,0,7);q.clip();
   if(i!==1)pa(q,i?'M60 16C26 16 28 60 20 112H100C92 60 94 16 60 16Z':'M60 14C22 14 26 54 12 84L30 80L28 104H92L90 80L108 84C94 54 98 14 60 14Z',hair);
@@ -973,11 +978,15 @@ function portrait(n){return PORT[n]=PORT[n]||mk(240,240,q=>{
 var CHEFS=[q=>toad(q,'#6f9a3a','#4c7227'),golem,witch,beetle,scorpion,geist,dragon,kraken];
 function chief(t){const d=q=>{q.translate(0,12);CHEFS[t](q)};return[mk(300,274,d),mk(300,274,q=>{d(q);q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-atop';q.fillStyle='#ffffff99';q.fillRect(0,0,300,274)})]}
 var CACHE={},art=t=>CACHE[t]=CACHE[t]||{f:troop(t),b:chief(t)};
-var barrel=[0,1].map(h=>mk(100,110,q=>{
+var barrelNeu=()=>[0,1].map(h=>mk(100,110,q=>{
   pa(q,'M18 14Q4 55 18 98Q50 110 82 98Q96 55 82 14Z',h?'#e9a05c':'#b5692e');pa(q,'M62 8Q74 55 62 104Q76 102 82 98Q96 55 82 14Z',h?'#d08544':'#8c4a1d');
   el(q,50,14,32,10,h?'#ffd29a':'#d08a49');pa(q,'M12 36Q50 48 88 36M12 78Q50 90 88 78',null,'#4d3a3a',7);
 }));
+var barrel=barrelNeu();
 
+/* Browser werfen gezeichnete Bilder bei Speichermangel oder nach langer Pause weg, dann wären Figuren und Fässer unsichtbar.
+   Deshalb vor jeder Schlacht, nach jeder Rückkehr und bei gemeldetem Verlust alles neu zeichnen */
+function frisch(){barrel=barrelNeu();guard=guardNeu();heroS=heroSNeu();CACHE={};BILDER={};VERL=false}
 /* ---------- Bild ---------- */
 var cv=$('cv'),c=cv.getContext('2d'),W=0,H=0,hw=0,hy=0,by=0,bg=null;
 function s(z){return 1/(1+z/30)}
@@ -1239,7 +1248,7 @@ function place(l){
 }
 function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;$('hub').hidden=true;$('map').hidden=true;$('battle').hidden=false;$('skill').hidden=false;if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;$('hub').hidden=true;$('map').hidden=true;$('battle').hidden=false;$('skill').hidden=false;if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
@@ -1269,6 +1278,7 @@ function lehre(i){
 function lehrer(){const u=G.tut,q=LEHRE[u.i];if(u.halt&&(q.x!=null?Math.abs(G.x-q.x)<.24:G.sk>0))u.halt=false;if(q.ok(G))lehre(u.i+1)}
 /* Ergebnis als Bild. Die Burg darauf ist die eigene, der Link steht im Bild und im Text */
 async function bild(t,k,neu){
+  frisch();
   const im=new Image();im.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 360 360"><defs><linearGradient id="h" x2="0" y2="1"><stop stop-color="#e9785f"/><stop offset="1" stop-color="#ffdc9e"/></linearGradient></defs><rect width="360" height="360" fill="url(#h)"/><circle cx="296" cy="150" r="27" fill="#fff1c2"/>`+P('M0 250L70 165L130 225L200 150L280 220L360 160V300H0Z','#cf7a7a')+P('M0 262Q90 222 180 250T360 240V320H0Z','#b8653f')+P('M0 360V285Q90 252 180 272T360 268V360Z','#8a9c45')+[[22,292],[58,282],[306,280],[342,294]].map(([x,y],n)=>P(`M${x-3} ${y}h6v-16h-6Z`,'#5a3426')+`<ellipse cx="${x}" cy="${y-28}" rx="15" ry="19" fill="${n%2?'#d4572f':'#e08a3a'}"/><ellipse cx="${x+5}" cy="${y-26}" rx="9" ry="14" fill="${n%2?'#ad3f27':'#c26a28'}"/>`).join('')+`<g transform="translate(180 283) scale(.74)">${ART.burg(S.b.burg)}</g></svg>`);
   await im.decode();await document.fonts.load('60px "Lilita One"');
   return mk(1080,1080,q=>{
@@ -1326,6 +1336,7 @@ function hud(){
 }
 function frame(ms){
   const now=ms/1000,dt=Math.min(.1,now-prev||0);prev=now;
+  if(VERL&&!document.hidden&&now-VERLT>1){VERLT=now;frisch();if(G)size()}
   if(G&&mode!=='sim'){
     if(mode==='play'){
       const k=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0);if(k)G.tx=clamp(G.tx+k*2.4*dt,-.8,.8);
@@ -1350,7 +1361,8 @@ addEventListener('blur',()=>{keys={}});
 cv.addEventListener('pointerdown',e=>{if(!G)return;drag={x:e.clientX,t:G.tx,id:e.pointerId};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
 cv.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId&&mode==='play'){const v=drag.t+(e.clientX-drag.x)/hw*1.3;G.tx=clamp(v,-.8,.8);if(v!==G.tx){drag.x=e.clientX;drag.t=G.tx}}});
 for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&drag.id===e.pointerId)drag=null});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)KF.pruefen();if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
+cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pageshow',e=>{if(e.persisted)VERL=true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
 function extra(t){if(S.L<6)return card(t==='turm'?'Heldenturm':'Tagesaufgaben','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);if(t==='tag')return tage();if(S.tb){S.tu++;S.tb=0;save()}turmStart(false);if(S.tu===1&&!S.tz)card('Heldenturm','Räume leeren bringt Kraft. Besiegen kannst du nur, wer schwächer ist als du. Dein Held geht durch offene Türen, also in jeden Raum direkt neben, über oder unter einem leeren. Schräg geht es nicht. Schlag den Boss ganz oben in möglichst wenigen Zügen.',[['Los geht’s',shut,M]])}
 $('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};

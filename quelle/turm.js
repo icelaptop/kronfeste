@@ -37,6 +37,7 @@ var RB={t:'<path d="M20 6h8v8l8 14a9 9 0 0 1-8 14H20a9 9 0 0 1-8-14l8-14Z" fill=
 var BILDER={},bildVon=(k,f)=>BILDER[k]=BILDER[k]||f();
 function zellBild(a,v,p0,c){return a==='g'?bildVon('g'+T.th+(v>p0*6?1:(c*7+v)%3===0?3:0),()=>art(T.th).f[v>p0*6?1:(c*7+v)%3===0?3:0].toDataURL()):'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'+RB[a]+'</svg>')}
 function turmStart(tag){
+  frisch();
   const t=tag?TAG.turm:turmBauen(S.tu);audio();shut();
   T={...t,tag,th:tag?new Date(TAG.tag).getDate()%8:(S.tu-1)%8,weg:[],par:null,fertig:false};$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
 }
