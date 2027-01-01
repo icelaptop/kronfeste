@@ -458,7 +458,7 @@ info@icelaptop.tv</p>
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken. Danach das Datum (Wiener Zeit), 1 am Ende: kein Hinweisfenster */
 var VERLAUF=[
-  ['1.21.0','Die Sonne hat Dienstplan',['Über der Kronfeste wird es jetzt Tag und Nacht, genau wie in Wien. Der Mond schläft allerdings im Dienst.','In der Burg ist mehr los: Wolken, Rauch, Fackeln, Wachen auf Streife und eine Katze, die hier angeblich das Sagen hat.','In der Burg gibt es Geheimnisse zu entdecken. Mehr verraten wir nicht, der Drache hört mit.','Im Heldenturm findest du jetzt alle Türme und kannst fehlende Sterne nachholen. Gold gibt es für jeden neuen.','Zwei neue Erfolge für Turmkenner und Turmflüsterer.','Das Feuerwerk startet nur noch, wenn es dunkel ist. Tagsüber hat es ohnehin niemand gesehen.'],'2.1.2027'],
+  ['1.21.0','Die Sonne hat Dienstplan',['Über der Kronfeste wird es jetzt Tag und Nacht, genau wie in Wien. Der Mond schläft allerdings im Dienst.','In der Burg ist mehr los: Wolken, Rauch, Fackeln, Wachen auf Streife und eine Katze, die hier angeblich das Sagen hat.','In der Burg gibt es Geheimnisse zu entdecken. Mehr verraten wir nicht, der Drache hört mit.','Im Heldenturm findest du jetzt alle Türme und kannst fehlende Sterne nachholen. Gold gibt es für jeden neuen.','Zwei neue Erfolge für Turmkenner und Turmflüsterer.','Silvester ist vorbei, das Feuerwerk ist verraucht. Der Drache ist geblieben, ihm gefällt es hier.'],'2.1.2027'],
   ['1.20.13','Das Impressum zieht in die Burg',['Impressum und Datenschutz öffnen sich jetzt direkt im Spiel, auch im tiefsten Kerker ohne Empfang. Ausreden gelten ab sofort nicht mehr.','Die Ankündigung neuer Versionen verrät jetzt auch ihren Titel. Der Herold hatte ihn bisher verschluckt.'],'1.1.2027'],
   ['1.20.12','Der Zahlmeister hat Urlaub',['Riesige Zahlen in der Schlacht stehen jetzt kurz da, „1,2 Bio.“ zum Beispiel. Der Zahlmeister war beim Vorlesen regelmäßig eingeschlafen.','Viele Fässer auf einmal ergeben eine einzige Meldung statt eines Buchstabensalats.','In der Belagerung siehst du, wann der nächste Boss kommt. Er ist pünktlicher als jede Kutsche.','Nach dem Sieg steht genau da, woher dein Gold kommt, und nach der Belagerung, wie knapp du am Rekord vorbeigeschrammt bist.','Impressum und Datenschutz sind übersichtlicher. Man könnte sie fast freiwillig lesen.'],'1.1.2027'],
   ['1.20.11','Medaillen und Malerarbeiten',['Im Highscore glänzen die ersten drei jetzt in Gold, Silber und Bronze. Auch in deiner eigenen Zeile, falls du es dorthin geschafft hast.','Die Knöpfe im Highscore haben abgenommen, dafür passen mehr Spieler auf den Bildschirm.','„Konto löschen“ steht jetzt oben links im Profil, weit weg von allem, was man im Halbschlaf drückt.','Der braune Balken am oberen Rand wurde überstrichen. Sollte er wiederkommen, hat der Maler gepfuscht.'],'1.1.2027',1],
@@ -516,8 +516,8 @@ function neuigkeit(){
   const n=VERLAUF.filter(x=>alt3(v||'1.8.0',x[0])&&!x[4]&&x[1]!=='Technische Verbesserungen');if(!n.length)return false;
   card(n[0][1],'Neu in Version '+n[0][0]+'. '+n[0][2][0]+(n.length>1?' Außerdem neu: '+n.slice(1,4).map(x=>x[1]).join(', ')+'.':''),[['Alles klar',shut,M],['Alle Änderungen ansehen',()=>{shut();verlaufZeigen()}]]);return true;
 }
-/* ---------- Silvesterfeuerwerk ---------- läuft jedes Jahr vom 31. Dezember bis zum 2. Jänner, nach der Uhr des Geräts */
-var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t<=2},fest=()=>S.fw&&festzeit()&&(!S.tn||sonne().h<-4);
+/* ---------- Silvesterfeuerwerk ---------- läuft jedes Jahr am 31. Dezember und 1. Jänner, nach der Uhr des Geräts */
+var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t===1},fest=()=>S.fw&&festzeit()&&(!S.tn||sonne().h<-4);
 var FF=['#ff5a6e','#ffc23d','#6ff5d2','#7db8ff','#d58bff','#ff9a3c','#ffffff'],fz=(a,b)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x)};
 /* Alles ergibt sich aus der Zeit t, es muss nichts gespeichert werden. n Raketen gleichzeitig, r0 Größe */
 function feuerwerk(q,t,w,h,n,r0,kraft,y0=.16){
@@ -541,9 +541,9 @@ function knall(now){
     if(!neu||!S.snd||!AC||AC.state!=='running'||now-FWK<.3)continue;FWK=now;
     const t=AC.currentTime+.12,o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.setValueAtTime(150+50*fz(k,i),t);o.frequency.exponentialRampToValueAtTime(42,t+.3);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.38);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.4)}
 }
-/* Neujahrsgruß, einmal je Jahr am 1. oder 2. Jänner */
+/* Neujahrsgruß, einmal je Jahr am 1. Jänner */
 function neujahr(){
-  const d=new Date(),j=d.getFullYear();if(d.getMonth()!==0||d.getDate()>2||S.nj===j||!S.seen)return false;S.nj=j;save();
+  const d=new Date(),j=d.getFullYear();if(d.getMonth()!==0||d.getDate()>1||S.nj===j||!S.seen)return false;S.nj=j;save();
   card('Prosit Neujahr '+j+'!','Ein gutes neues Jahr, viel Glück und starke Mauern. Schön, dass du die Kronfeste verteidigst.',[['Danke, gleichfalls',shut,M]]);return true;
 }
 /* Drache mit Schleppbanner. Er fliegt vor der Burg vorbei, damit der ganze Text lesbar ist */

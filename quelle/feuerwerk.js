@@ -1,5 +1,5 @@
-/* ---------- Silvesterfeuerwerk ---------- läuft jedes Jahr vom 31. Dezember bis zum 2. Jänner, nach der Uhr des Geräts */
-var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t<=2},fest=()=>S.fw&&festzeit()&&(!S.tn||sonne().h<-4);
+/* ---------- Silvesterfeuerwerk ---------- läuft jedes Jahr am 31. Dezember und 1. Jänner, nach der Uhr des Geräts */
+var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t===1},fest=()=>S.fw&&festzeit()&&(!S.tn||sonne().h<-4);
 var FF=['#ff5a6e','#ffc23d','#6ff5d2','#7db8ff','#d58bff','#ff9a3c','#ffffff'],fz=(a,b)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x)};
 /* Alles ergibt sich aus der Zeit t, es muss nichts gespeichert werden. n Raketen gleichzeitig, r0 Größe */
 function feuerwerk(q,t,w,h,n,r0,kraft,y0=.16){
@@ -23,9 +23,9 @@ function knall(now){
     if(!neu||!S.snd||!AC||AC.state!=='running'||now-FWK<.3)continue;FWK=now;
     const t=AC.currentTime+.12,o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.setValueAtTime(150+50*fz(k,i),t);o.frequency.exponentialRampToValueAtTime(42,t+.3);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.05,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+.38);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+.4)}
 }
-/* Neujahrsgruß, einmal je Jahr am 1. oder 2. Jänner */
+/* Neujahrsgruß, einmal je Jahr am 1. Jänner */
 function neujahr(){
-  const d=new Date(),j=d.getFullYear();if(d.getMonth()!==0||d.getDate()>2||S.nj===j||!S.seen)return false;S.nj=j;save();
+  const d=new Date(),j=d.getFullYear();if(d.getMonth()!==0||d.getDate()>1||S.nj===j||!S.seen)return false;S.nj=j;save();
   card('Prosit Neujahr '+j+'!','Ein gutes neues Jahr, viel Glück und starke Mauern. Schön, dass du die Kronfeste verteidigst.',[['Danke, gleichfalls',shut,M]]);return true;
 }
 /* Drache mit Schleppbanner. Er fliegt vor der Burg vorbei, damit der ganze Text lesbar ist */
