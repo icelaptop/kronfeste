@@ -57,9 +57,11 @@ function schweb(x,y,t){
   const e=document.createElement('div');e.className=t?'schweb':'schweb klein';e.textContent=t||'✦';e.style.left=clamp(x,t?110:20,innerWidth-(t?110:20))+'px';e.style.top=y+'px';$('hub').append(e);setTimeout(()=>e.remove(),t?2200:600);
   if(t.includes('+'))for(let i=0;i<14;i++){const m=document.createElement('i');m.className='muenze';m.style.cssText=`left:${x}px;top:${y}px;--x:${Math.round(R(-90,90))}px;--y:${Math.round(R(90,230))}px;animation-delay:${(i*.03).toFixed(2)}s`;$('hub').append(m);setTimeout(()=>m.remove(),1600)}
 }
+var amDrachen=e=>DRACHE&&Math.hypot(e.clientX-DRACHE[0],e.clientY-DRACHE[1])<46;
 function geheimStart(){
+  $('hub').addEventListener('mousedown',e=>{if(amDrachen(e)||e.target.closest&&e.target.closest('[data-e]'))e.preventDefault()},true);
   $('hub').addEventListener('click',e=>{
-    if(DRACHE&&!fest()&&Math.hypot(e.clientX-DRACHE[0],e.clientY-DRACHE[1])<46||DRACHE&&fest()&&Math.hypot(e.clientX-DRACHE[0],e.clientY-DRACHE[1])<46){e.stopPropagation();return geheim('drache',5,e.clientX,e.clientY+64,'Der Drache niest!')}
+    if(amDrachen(e)){e.stopPropagation();return geheim('drache',5,e.clientX,e.clientY+64,'Der Drache niest!')}
     const g=e.target.closest&&e.target.closest('[data-e]');if(!g)return;e.stopPropagation();
     const k=g.dataset.e;if(k==='mond')geheim(k,3,e.clientX,e.clientY+30,'Der Mond zwinkert!');if(k==='sonne')geheim(k,3,e.clientX,e.clientY+30,'Die Sonne kichert!');if(k==='katze')geheim(k,3,e.clientX,e.clientY-20,'Schnurr!');
   },true);
