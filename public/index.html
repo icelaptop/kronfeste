@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.20.8'; window.KF_MIN = '1.16.2';
+window.KF_VERSION = '1.20.9'; window.KF_MIN = '1.16.2';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -157,7 +157,7 @@ window.KF_CONFIG = {
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
       D('profil').hidden = false;
     },
-    melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Spielversion, Gebiet, Browser und Bildschirmgröße' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
+    melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Zeitpunkt, Spielversion, Gebiet, was du gerade gespielt hast, Browser, Betriebssystem, Bildschirmgröße und technische Fehler des Spiels' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
     lage() { return ['v' + KF_VERSION, 'Gebiet ' + S.L, G ? (G.mode === 'level' ? 'Angriff ' + G.L : 'Belagerung') + ' ' + Math.floor(G.t) + ' s' : 'Burg', innerWidth + 'x' + innerHeight, navigator.userAgent.slice(0, 200)].concat(FEHLER).join(' | ').slice(0, 800); },
     async board(art) {
       const TABS = { gesamt: 'tg', woche: 'tw', pruefung: 'tp', turm: 'tt', schlacht: 'ts' }, pr = art === 'pruefung', tages = pr || art === 'turm' || art === 'schlacht'; D('pspiel').hidden = !pr; for (const k in TABS) D(TABS[k]).className = k === art ? 'main' : ''; KF.tab = art;
@@ -437,6 +437,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken. Danach das Datum (Wiener Zeit), 1 am Ende: kein Hinweisfenster */
 var VERLAUF=[
+  ['1.20.9','Kleingedrucktes, groß geputzt',['Der Datenschutztext sagt jetzt noch genauer, was bei einer Fehlermeldung mitgeschickt wird. Der Burgschreiber hat dafür extra seine Brille aufgesetzt.','Im Maschinenraum wurde aufgeräumt. Gefunden haben wir zwei Schrauben, einen Zahnbürstenkopf und das gute Besteck.'],'1.1.2027',1],
   ['1.20.8','Die Burg ist wieder da',['Der Hofschreiber hat beim Eintragen der Daten versehentlich die ganze Burg ausradiert. Sie steht wieder, und er schreibt jetzt mit Bleistift.'],'1.1.2027',1],
   ['1.20.7','Der Hofschreiber hat einen Kalender',['Ab sofort steht rechts oben, wann etwas neu dazugekommen ist. Vorher hieß es im Archiv nur „neulich“.','Im Maschinenraum der Burg haben wir eine Tür beschriftet, vor der selbst der König ratlos stand.'],'1.1.2027',1],
   ['1.20.6','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.'],'1.1.2027'],

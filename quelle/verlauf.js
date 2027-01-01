@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken. Danach das Datum (Wiener Zeit), 1 am Ende: kein Hinweisfenster */
 var VERLAUF=[
+  ['1.20.9','Kleingedrucktes, groß geputzt',['Der Datenschutztext sagt jetzt noch genauer, was bei einer Fehlermeldung mitgeschickt wird. Der Burgschreiber hat dafür extra seine Brille aufgesetzt.','Im Maschinenraum wurde aufgeräumt. Gefunden haben wir zwei Schrauben, einen Zahnbürstenkopf und das gute Besteck.'],'1.1.2027',1],
   ['1.20.8','Die Burg ist wieder da',['Der Hofschreiber hat beim Eintragen der Daten versehentlich die ganze Burg ausradiert. Sie steht wieder, und er schreibt jetzt mit Bleistift.'],'1.1.2027',1],
   ['1.20.7','Der Hofschreiber hat einen Kalender',['Ab sofort steht rechts oben, wann etwas neu dazugekommen ist. Vorher hieß es im Archiv nur „neulich“.','Im Maschinenraum der Burg haben wir eine Tür beschriftet, vor der selbst der König ratlos stand.'],'1.1.2027',1],
   ['1.20.6','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.'],'1.1.2027'],
