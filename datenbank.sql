@@ -3145,3 +3145,147 @@ end $do$;
 revoke execute on function public.kf_verwaltung(text,text,boolean,text), public.kf_vwfaktor(text,text,text,text) from public;
 grant execute on function public.kf_verwaltung(text,text,boolean,text), public.kf_vwfaktor(text,text,text,text) to anon, authenticated;
 revoke all on function kf.totp(bytea,bigint), kf.base32(bytea), kf.vw_code(bigint,text), kf.vw_fehler(bigint,text), kf.vw_schliessen(), kf.verwalter_wer(text,text) from public, anon, authenticated;
+
+-- ---------- 1.21.0 ---------- Sterne je Turm, Turmerfolge, kleine Geheimnisse
+alter table kf.spieler add column if not exists turm3 int, add column if not exists geheim_tag date, add column if not exists geheim text[];
+
+-- Tuerme mit drei Sternen. Die Ziffern in ti zaehlen nur, wenn sie zur Summe aller Sterne passen. Aus der Summe allein folgt eine Mindestzahl
+create or replace function kf.turm3(s jsonb) returns int language sql immutable set search_path='' as $$
+  with x as (select case when coalesce(s->>'ti','') ~ '^[0-3]+$' then left(s->>'ti', kf.ganz(s,'tu')) else '' end t, kf.ganz(s,'tz') z, greatest(0,kf.ganz(s,'tu')-1)+case when kf.ganz(s,'tb')>0 then 1 else 0 end n),
+    y as (select *, length(t)-length(replace(t,'3','')) d, length(t)-length(replace(t,'2','')) e, length(t)-length(replace(t,'1','')) f from x)
+  select greatest(0, least(z,3*n)-2*n, case when 3*d+2*e+f<=z then d else 0 end)::int from y $$;
+revoke all on function kf.turm3(jsonb) from public, anon, authenticated;
+update kf.spieler set turm3=least(coalesce(turmzahl,0),kf.turm3(stand)) where turm3 is null and stand is not null;
+
+create or replace function kf.erfolgsliste() returns table(nr int, k text, ziel int, gold int) language sql immutable set search_path='' as $$
+  values (1,'g10',10,200),(2,'g25',25,500),(3,'g50',50,1000),(4,'g100',100,2000),(5,'g200',200,3000),
+    (6,'s20',20,500),(7,'s50',50,1000),(8,'s100',100,2000),(9,'r120',120,300),(10,'r180',180,800),(11,'r220',220,2000),
+    (12,'bogen',20,1000),(13,'t10',10,300),(14,'ts10',10,500),(15,'ts50',50,1500),(16,'t100',100,2000),(17,'d1',1,300),(18,'d10',10,1500),(19,'tag1',1,500),(20,'woche1',1,1000),
+    (21,'k10',10000,300),(22,'k100',100000,2000),(23,'b100',100,500),(24,'sl100',100,500),(25,'burg10',10,800),(26,'held20',20,1500) $$;
+
+create or replace function kf.erfolgswerte(p bigint) returns table(k text, wert bigint) language sql stable set search_path='' as $$
+  with s as (select * from kf.spieler where id=p), t as (select * from kf.statistik where spieler=p),
+    voll as (select count(*) n from s, jsonb_each_text(case when jsonb_typeof(s.stand->'st')='object' then s.stand->'st' else '{}'::jsonb end) x where x.value='7' and case when x.key ~ '^[0-9]{1,4}$' then x.key::int between 1 and s.gebiete else false end),
+    hx as (select coalesce(max(case when x ~ '^[0-9]{1,8}$' then x::bigint else 0 end),0) n from s, jsonb_array_elements_text(case when jsonb_typeof(s.stand->'hx')='array' then s.stand->'hx' else '[]'::jsonb end) x)
+  select l.k, case
+    when l.k ~ '^g[0-9]' then (select gebiete from s) when l.k ~ '^s[0-9]' then (select n from voll) when l.k ~ '^r[0-9]' then (select rekord from s)
+    when l.k='bogen' then (select bogen from t) when l.k ~ '^t[0-9]' then (select turmzahl from s) when l.k ~ '^ts[0-9]' then (select turm3 from s) when l.k ~ '^d[0-9]' then (select duellsiege from s)
+    when l.k='tag1' then (select count(*) from kf.tagessieg where spieler=p)
+    when l.k='woche1' then (select count(*) from kf.wochenpruefung w where w.spieler=p and w.montag<kf.montag(now()) and w.wert is not null and kf.wochensieger(w.montag)=p)
+    when l.k ~ '^k[0-9]' then (select gegner from t) when l.k='b100' then (select bosse from t) when l.k='sl100' then (select angriffe+belagerungen from t)
+    when l.k='burg10' then (select kf.stufe(coalesce(stand,'{}'::jsonb),'burg') from s)
+    when l.k='held20' then (select floor((1+sqrt(1+n/5.0))/2)::bigint from hx) end::bigint
+  from kf.erfolgsliste() l $$;
+
+CREATE OR REPLACE FUNCTION public.kf_speichern(p_token text, p_stand jsonb)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.wer(p_token); l int; a kf.spieler; plus int; al int; tag date := (now() at time zone 'Europe/Vienna')::date; heute int; ueb boolean;
+  mine int; n int := 0; lg int; rate numeric; ruhe numeric; sek numeric; rahmen numeric; mehr numeric; zuviel numeric := 0; s jsonb; gekuerzt boolean := false; roh jsonb := p_stand; xneu numeric; xrahmen numeric := 0; hneu jsonb; streng boolean := kf.streng(); tuerme int := 0; klein boolean := false; frei int; geh text[] := '{}'; gneu text[] := '{}'; tz_neu int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_stand is null or jsonb_typeof(p_stand)<>'object' or length(p_stand::text) > 120000
+     or coalesce(p_stand->>'L','') !~ '^[0-9]{1,4}$' or coalesce(p_stand->>'gold','0') !~ '^[0-9]{1,10}$'
+     or jsonb_typeof(coalesce(p_stand->'b','{}'::jsonb))<>'object' then return json_build_object('fehler','stand'); end if;
+  if exists(select 1 from jsonb_each_text(coalesce(p_stand->'b','{}'::jsonb)) x where coalesce(x.value,'') !~ '^[0-9]{1,3}$') then return json_build_object('fehler','stand'); end if;
+  if not kf.helden_ok(p_stand) then return json_build_object('fehler','stand'); end if;
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  select * into a from kf.spieler where id=i for update;
+  if length(p_stand::text) > 8000 + 12*least(9999, a.gebiete+60) then return json_build_object('fehler','stand'); end if;
+  if a.stand is not null and kf.ganz(p_stand,'rn') <> kf.ganz(a.stand,'rn') then
+    return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht);
+  end if;
+  if a.stand is null then
+    p_stand := kf.gast_pruefen(p_stand); gekuerzt := p_stand is distinct from roh;
+    if gekuerzt then
+      perform kf.markieren(i,'gast');
+      perform kf.notieren(i, 'gast', kf.vermoegen(roh)-kf.vermoegen(p_stand), kf.gast_rahmen((p_stand->>'L')::int, kf.stufe(p_stand,'mine')), (roh->>'L')::int);
+    end if;
+  end if;
+  p_stand := (p_stand-'er') || jsonb_build_object('L',greatest(1,(p_stand->>'L')::int),'rn',kf.ganz(coalesce(a.stand,'{}'::jsonb),'rn'),'er', kf.er_vereinen(a.stand->'er', case when a.stand is null then null else p_stand->'er' end));
+  -- Sterne je Turm: nur Ziffern, und eine alte Fassung des Spiels darf sie nicht verlieren
+  if coalesce(p_stand->>'ti','') !~ '^[0-3]*$' or length(p_stand->>'ti') > 3000 then p_stand := p_stand || '{"ti":""}'::jsonb; end if;
+  if not p_stand ? 'ti' and coalesce(a.stand->>'ti','') <> '' then p_stand := p_stand || jsonb_build_object('ti',a.stand->>'ti'); end if;
+  s := p_stand;
+  l := (p_stand->>'L')::int;
+  heute := case when a.geb_tag = tag then a.geb_heute else 0 end;
+  -- Gebiete zaehlen nur mit bestaetigten Siegen. Ein uebernommener Gast bringt seine bisherigen mit
+  frei := case when a.stand is null then least(greatest(l-1,0),100) else coalesce(a.siege_frei,0) end;
+  plus := greatest(0, least(l-1-a.gebiete, floor(extract(epoch from now()-a.geb_am)/50)::int, 5, 250-heute, case when streng then frei end));
+  if a.stand is not null then
+    al := (a.stand->>'L')::int;
+    if l < al or (l = al and kf.summe(p_stand) < kf.summe(a.stand)) then return json_build_object('fehler','veraltet'); end if;
+    mine := least(kf.stufe(p_stand,'mine'), kf.stufe(a.stand,'mine')+3);
+    lg := least(l, a.gebiete+plus+30);
+    if plus > 0 then n := greatest(plus, least(l-al, floor(extract(epoch from now()-a.geb_am)/50)::int)); end if;
+    rate := .4*kf.beute(lg,mine)/50;                 -- Wiederholungen, Belagerung, Aufgaben, je Sekunde
+    ruhe := (mine + .3*lg)/60;                       -- Mine und Sterne, je Sekunde
+    sek := greatest(0, extract(epoch from now()-coalesce(a.gold_am, now()-interval '5 minutes')));
+    rahmen := least(900*rate + 28800*ruhe, coalesce(a.gold_rahmen,0) + sek*rate + least(sek,28800)*ruhe);
+    rahmen := rahmen + n*kf.beute(lg,mine);
+    if streng then
+      -- Gold gibt es nur fuer bestaetigte Schlachten, dazu Mine, Heldentuerme und einmal am Tag die Aufgaben
+      tuerme := greatest(0, least(greatest(ceil((kf.ganz(p_stand,'tz')-kf.ganz(a.stand,'tz'))/3.0)::int, kf.ganz(p_stand,'tu')-kf.ganz(a.stand,'tu')),
+        floor(sek/15)::int+1, 60-case when a.klein_tag=tag then a.tuerme_heute else 0 end));
+      klein := a.klein_tag is distinct from tag;
+      rahmen := least(60*kf.beute(lg,mine)+28800*ruhe, coalesce(a.gold_rahmen, 5*kf.beute(lg,mine)) + least(sek,28800)*ruhe)
+        + tuerme*1.5*(50+14*lg) + case when klein then 1.5*(3*(50+12*lg)+100+20*lg) else 0 end;
+      -- Kleine Geheimnisse in der Burg: jedes hoechstens einmal am Tag
+      geh := case when a.geheim_tag=tag then coalesce(a.geheim,'{}') else '{}' end;
+      if p_stand->'ei'->>'d' = tag::text and jsonb_typeof(p_stand->'ei'->'k')='array' then
+        gneu := array(select x from unnest(array['drache','mond','sonne','katze']) x where p_stand->'ei'->'k' ? x and not x = any(geh));
+        rahmen := rahmen + coalesce(array_length(gneu,1),0)*(30+6*lg);
+      end if;
+    end if;
+    mehr := kf.vermoegen(p_stand) - kf.vermoegen(a.stand);
+  else
+    mine := kf.stufe(p_stand,'mine'); rate := 0;
+    rahmen := kf.gast_rahmen(l, mine);
+    mehr := kf.vermoegen(p_stand);
+  end if;
+  -- Heldenerfahrung waechst hoechstens so schnell, wie das Spiel sie hergibt
+  xneu := kf.helden_plus(case when a.stand is null then '{}'::jsonb else a.stand end, p_stand);
+  if a.stand is null then xrahmen := 500 + 2*(12*least(l,101) + least(l,101)*(least(l,101)+1));
+  elsif streng then xrahmen := least(60*(12+2*lg), coalesce(a.held_rahmen, 10*(12+2*lg))) + tuerme*(6+lg/2.0) + case when klein then 12+lg else 0 end;
+  else xrahmen := least(1800*(12+2*lg)/30.0, coalesce(a.held_rahmen, 600*(12+2*lg)/30.0) + sek*(12+2*lg)/30.0) + n*(12+2*lg); end if;
+  if xneu > xrahmen + 20 then
+    perform kf.notieren(i, 'helden', xneu-xrahmen, xrahmen, l);
+    if xneu > 2*xrahmen + 2000 then perform kf.markieren(i,'helden'); end if;
+    hneu := kf.helden_kuerzen(case when a.stand is null then '{}'::jsonb else a.stand end, p_stand, xrahmen/xneu);
+    p_stand := jsonb_set(p_stand,'{hx}',hneu); s := p_stand; xneu := xrahmen;
+  end if;
+  xrahmen := greatest(0, xrahmen - xneu);
+  if mehr > rahmen + 500 then
+    zuviel := ceil(mehr - rahmen);
+    perform kf.notieren(i, case when zuviel > coalesce((p_stand->>'gold')::numeric,0) and a.stand is not null then 'abgelehnt' else 'gestrichen' end, zuviel, rahmen, l);
+    if zuviel > 900*rate + 5000 then perform kf.markieren(i,'gold'); end if;
+    if zuviel > coalesce((p_stand->>'gold')::numeric,0) then
+      if a.stand is not null then return json_build_object('fehler','gold','stand',a.stand,'nachricht',a.nachricht); end if;
+      zuviel := coalesce((p_stand->>'gold')::numeric,0);
+    end if;
+    s := jsonb_set(p_stand, '{gold}', to_jsonb(coalesce((p_stand->>'gold')::bigint,0) - zuviel::bigint));
+    mehr := rahmen;
+  end if;
+  rahmen := greatest(0, rahmen - greatest(0, mehr));
+  if streng then
+    -- Was uebrig bleibt, sammelt sich nicht an. Noch nicht abgeholte Belohnungen bleiben erhalten
+    rahmen := least(rahmen, 2000 + 3*kf.beute(least(l,a.gebiete+plus+30),mine)
+      + coalesce((select sum(e.gold) from kf.erfolg x join kf.erfolgsliste() e on e.k=x.k where x.spieler=i and not (s->'er' ? x.k)),0));
+    xrahmen := least(xrahmen, 6*(12+2*least(l,a.gebiete+plus+30)));
+  end if;
+  ueb := a.uebernommen or (a.stand is null and (l > 1 or kf.summe(p_stand) > 6));
+  tz_neu := case when a.stand is null then least(greatest(kf.ganz(p_stand,'tu')-1,0),30) else coalesce(a.turmzahl,0)+least(tuerme,greatest(kf.ganz(p_stand,'tu')-kf.ganz(a.stand,'tu'),0)) end;
+  update kf.spieler set stand=s, held_rahmen=xrahmen, gold_rahmen=rahmen, gold_am=now(), zuletzt=now(), gebiete=gebiete+plus, siege_frei=greatest(0,frei-plus), sterne=kf.sterne(p_stand, a.gebiete+plus), uebernommen=ueb, geb_tag=tag, geb_heute=heute+plus,
+    klein_tag=case when streng then tag else klein_tag end, tuerme_heute=case when streng then tuerme+case when a.klein_tag=tag then a.tuerme_heute else 0 end else tuerme_heute end,
+    turmzahl=tz_neu, turm3=least(tz_neu, greatest(coalesce(a.turm3,0), least(kf.turm3(p_stand), coalesce(a.turm3,0)+case when a.stand is null then 30 else floor(sek/15)::int+1 end))),
+    geheim_tag=case when streng then tag else geheim_tag end, geheim=case when streng then geh||gneu else geheim end,
+    geb_am=case when plus>0 then now() else geb_am end where id=i;
+  if heute+plus > 150 then perform kf.markieren(i,'vielegebiete'); end if;
+  if l-1-a.gebiete-plus > 15 and not ueb then perform kf.markieren(i,'gebiete'); end if;
+  if gekuerzt then return json_build_object('fehler','gold','stand',s); end if;
+  if zuviel > 0 or hneu is not null then return json_strip_nulls(json_build_object('ok',true,'zuviel',nullif(zuviel::bigint,0),'hx',hneu)); end if;
+  return json_build_object('ok',true);
+end $function$;
