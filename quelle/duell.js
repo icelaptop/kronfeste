@@ -24,10 +24,11 @@ async function duellLos(p){
   if(KF.muss)return start('endlos');audio();card('Duell','Wird vorbereitet …',[]);let d;try{d=await KF.duell('start',{p_code:p.duell})}catch(e){d=null}
   if(!d||!d.lauf)return duellFehler(d);start('endlos',0,{...p,lauf:d.lauf});
 }
+async function duellAnlegen(r){card('Duell','Wird angelegt …',[]);let d;try{d=await KF.duellNeu(r)}catch(e){d=null}if(!d||!d.code)return duellFehler(d);duellZeigen(d.code)}
 /* Neues Duell: Regel wählen, vorspielen, Link teilen */
 function duellNeu(){
   if(!KF.nick)return card('Freund herausfordern','Dafür brauchst du ein Konto, damit dein Freund weiß, wer ihn herausfordert. Herausforderungen annehmen kannst du auch als Gast.',[['Konto anlegen',()=>{heim();KF.konto()},M],['Schließen',shut]]);
-  const los=async r=>{card('Duell','Wird angelegt …',[]);let d;try{d=await KF.duellNeu(r)}catch(e){d=null}if(!d||!d.code)return duellFehler(d);duellZeigen(d.code)};
+  const los=duellAnlegen;
   card('Freund herausfordern','Wähl eine Regel und leg eine Zeit vor. Danach schickst du deinem Freund den Link. Ihr kämpft mit derselben Burg, deine Ausbauten zählen nicht.',
     [...['eil','nebel','zwil','wind'].map(k=>{const r=REGEL.find(x=>x.k===k);return[r.n,()=>los(k),{half:1,sub:r.d}]}),['Überrasch mich',()=>los('zufall'),{sub:'Zwei Regeln auf einmal'}],['Schließen',shut]]);
 }
@@ -39,9 +40,9 @@ async function duellTeilen(d){
 }
 /* Ergebnis nach dem Kampf */
 function duellEnde(g,t,c,up){
-  const p=g.tag;card('Duell vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up+' Ergebnis wird übertragen …',[['Zur Burg',hub,M]]);
+  const p=g.tag;card('Duell vorbei',t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. '+beuteText(g,c)+up+' Ergebnis wird übertragen …',[['Zur Burg',hub,M]]);
   const tx=$('tx').textContent;KF.duellEnde(g,t).then(d=>{
-    if($('tx').textContent!==tx||$('veil').hidden)return;const kopf=t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up+' ',nochmal=d.rest>0?[['Nochmal versuchen',()=>{heim();duellLos(p)},{sub:'Noch '+d.rest+' von 3 Versuchen',main:!d.selbst&&!d.vorn}]]:[];
+    if($('tx').textContent!==tx||$('veil').hidden)return;const kopf=t+' Sekunden gehalten, '+num(g.kills)+' Gegner besiegt. '+beuteText(g,c)+up+' ',nochmal=d.rest>0?[['Nochmal versuchen',()=>{heim();duellLos(p)},{sub:'Noch '+d.rest+' von 3 Versuchen',main:!d.selbst&&!d.vorn}]]:[];
     if(d.fehler)return card('Duell vorbei',kopf+(d.fehler==='netz'?'Keine Verbindung, das Ergebnis wurde nicht übertragen.':d.fehler==='vorbei'?'Das Duell ist inzwischen abgelaufen.':'Das Ergebnis wurde nicht gewertet.'),[['Zur Burg',hub,M]]);
     if(d.selbst)return card('Dein Duell',kopf+(d.neu?'':'Deine beste Zeit bleibt '+d.mein+' s. ')+'Jetzt ist dein Freund dran!',[['Link teilen',()=>duellTeilen({wert:d.mein,code:p.duell}),M],...nochmal,['Zur Burg',hub]]);
     card(d.vorn?'Du bist vorn!':'Noch nicht geschlagen',kopf+(d.vorn?'Damit schlägst du '+d.nick+' ('+d.gegner+' s).':d.nick+' liegt mit '+d.gegner+' s vorn.'+(d.mein>t?' Dein Bestes: '+d.mein+' s.':'')),[...nochmal,...(KF.nick?[['Selbst jemanden herausfordern',()=>{heim();duellNeu()}]]:[['Konto anlegen',()=>{heim();KF.konto()}]]),['Zur Burg',hub]]);
@@ -60,6 +61,8 @@ async function duelleZeigen(){
     if(x.selbst){z(x.wert?'Deine Zeit: '+x.wert+' s':'Du hast noch keine Zeit vorgelegt.');for(const f of x.freunde)z((f.nick||'Gast '+f.nr)+': '+f.wert+' s, '+(f.vorn?'hat dich geschlagen':'du liegst vorn'),f.vorn?'':'vorn');if(x.wert&&!x.freunde.length)z(x.offen?'Noch hat kein Freund gespielt.':'Es hat niemand gespielt.')}
     else{z(x.nick+': '+x.wert+' s');z(x.mein?'Du: '+x.mein+' s, '+(x.vorn?'du liegst vorn':x.nick+' liegt vorn'):'Du hast noch nicht gespielt.',x.vorn?'vorn':'')}
     if(x.offen){if(x.selbst&&x.wert)b('Link teilen',()=>duellTeilen(x).then(()=>{}),1);if(x.selbst?!x.freunde.length&&x.versuche<3:x.versuche<3)b(x.selbst&&x.wert?'Zeit verbessern':'Spielen',()=>{duelleWeg();duellZeigen(x.code)})}
+    /* Revanche: neues Duell mit derselben Regel, den Link schickt man dem Freund wieder selbst */
+    if(x.selbst?x.freunde.some(f=>f.vorn):x.mein&&!x.vorn&&(!x.offen||x.versuche>2))b('Revanche',()=>{duelleWeg();duellAnlegen(x.ks.join('+'))});
     L.append(s);
   }
 }

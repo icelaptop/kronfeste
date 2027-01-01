@@ -144,10 +144,10 @@ async function arena(){
   card('Arena','Wird geladen …',[['Schließen',shut]]);const auf=S.L>5;
   const [d,w,u]=await Promise.all([auf?still(()=>KF.tagHolen()):null,still(()=>KF.pruefungHolen()),KF.nick?still(()=>KF.duelle(false)):null]);
   if(!offen('Arena'))return;if(u&&u.liste)duelleMerken(u);
-  const p=d&&tagesPlan(d.tag),m=d&&(d.meine||{}).schlacht,v=m?m.versuche:0,r=w&&w.regel,q=r&&wochenPlan(r),x=r&&w.meine||{},rest=r?7-tagNr(wienHeute())+tagNr(r.montag):0,netz='Dafür brauchst du eine Verbindung zum Server',vorn=(d&&d.gestern||{}).schlacht,D=DUELLNEU;
+  const p=d&&tagesPlan(d.tag),m=d&&(d.meine||{}).schlacht;if(p)p.best=m&&m.wert||0;const v=m?m.versuche:0,r=w&&w.regel,q=r&&wochenPlan(r),x=r&&w.meine||{},rest=r?7-tagNr(wienHeute())+tagNr(r.montag):0,netz='Dafür brauchst du eine Verbindung zum Server',vorn=(d&&d.gestern||{}).schlacht,D=DUELLNEU;
   card('Arena','Hier kämpfen alle mit derselben Burg. Deine Ausbauten zählen nicht, nur dein Können.'+(vorn?' Gestern in der Tagesschlacht vorn: '+vorn+'.':'')+(KF.nick?'':' Für die Ranglisten brauchst du ein Konto.'),[
-    ['Wochenprüfung',()=>pruefung(),{main:1,off:!r,sub:r?q.n+' mit '+HERO[q.hero].n+', '+(rest>1?'noch '+rest+' Tage':'nur noch heute')+'. '+(x.wert?'Dein Bestes: '+x.wert+'\u00a0s, Platz '+x.platz:'Du warst noch nicht dabei'):netz}],
-    ['Tagesschlacht',()=>tagesschlacht(p),{main:1,off:!p||v>=3,sub:!auf?'Öffnet sich, sobald du 5 Gebiete erobert hast':!p?netz:p.n+' mit '+HERO[p.hero].n+'. '+(m&&m.wert?'Dein Bestes: '+m.wert+' s. ':'')+(KF.nick?v>=3?'Heute schon 3-mal gespielt':'Noch '+(3-v)+' von 3 Versuchen':'')}],
+    ['Wochenprüfung',()=>pruefung(),{main:1,off:!r,sub:r?q.n+' mit '+HERO[q.hero].n+', '+(rest>1?'noch '+rest+' Tage':'nur noch heute')+'. '+(x.wert?'Dein\u00a0Bestes:\u00a0'+x.wert+'\u00a0s, Platz\u00a0'+x.platz:'Du warst noch nicht dabei'):netz}],
+    ['Tagesschlacht',()=>tagesschlacht(p),{main:1,off:!p||v>=3,sub:!auf?'Öffnet sich, sobald du 5 Gebiete erobert hast':!p?netz:p.n+' mit '+HERO[p.hero].n+'. '+(m&&m.wert?'Dein\u00a0Bestes:\u00a0'+m.wert+'\u00a0s. ':'')+(KF.nick?v>=3?'Heute schon 3-mal gespielt':'Noch\u00a0'+(3-v)+'\u00a0von\u00a03\u00a0Versuchen':'')}],
     ['Duelle',duelleZeigen,{main:D.length>0,sub:D.length===1?D[0]:D.length?D.length+' neue Ergebnisse von deinen Freunden':'Fordere deine Freunde heraus'}],
     ['Ranglisten',()=>{shut();KF.board('pruefung')},{half:1}],['Schließen',shut,{half:1}]]);
   if(r)wocheGesehen(r.montag);
@@ -158,7 +158,7 @@ async function pruefung(){
   card('Wochenprüfung','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.pruefungHolen()}catch(e){d=null}
   if($('ti').textContent!=='Wochenprüfung'||$('veil').hidden)return;
   if(!d||!d.regel){$('tx').textContent='Dafür brauchst du eine Verbindung zum Server.';return}
-  wocheGesehen(d.regel.montag);const p=wochenPlan(d.regel),m=d.meine||{};
+  wocheGesehen(d.regel.montag);const p=wochenPlan(d.regel),m=d.meine||{};p.best=m.wert||0;
   card('Wochenprüfung','Diese Woche: '+p.n+'. '+p.d+'. Alle kämpfen mit '+HERO[p.hero].n+' und derselben Burg, deine Ausbauten zählen hier nicht. Du hast bis Sonntag um Mitternacht beliebig viele Versuche, der beste zählt.'+(m.wert?' Dein Bestes: '+m.wert+' s, Platz '+m.platz+' von '+d.dabei+'.':d.dabei?' Schon dabei: '+num(d.dabei)+'.':'')+(d.sieger?' Letzte Woche hat '+d.sieger+' gewonnen und trägt die Krone.':' Wer gewinnt, trägt nächste Woche eine Krone.')+(KF.nick?'':' Für die Rangliste brauchst du ein Konto.'),
     [['Los geht’s',()=>pruefungLos(p),M],['Rangliste',()=>{shut();KF.board('pruefung')},{half:1}],['Schließen',shut,{half:1}]]);
 }

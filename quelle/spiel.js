@@ -215,6 +215,7 @@ function step(g,dt){
   }
   /* Gegner */
   for(const e of g.en){
+    if(e.hp<=0)continue; /* schon gezählt, sonst zählen brennende Gegner doppelt */
     e.z-=[7.6,6.2,5.8,13.5,7.6][e.k]*(g.rg.eil?1.25:1)*dt*fz*(e.fr>0?.5:1);if(e.fr>0)e.fr-=dt;
     if(e.bt>0){e.bt-=dt;e.hp-=e.burn*dt;if(e.hp<=0){kill(g,e);continue}}
     if(e.k===4&&e.z<38){e.z=38;e.cd-=dt*fz;if(e.cd<=0){e.cd=2.8;g.sh.push({x0:e.x,z0:38,x1:g.x,t:0,T:1.35})}continue}
@@ -833,6 +834,9 @@ function choose(){
   const b=[...$('acts').children];b.forEach(x=>x.disabled=true);setTimeout(()=>b.forEach(x=>x.disabled=false),400);
 }
 function pause(){if(mode!=='play'||G.over)return;mode='pause';const x=EXTRA.filter(e=>G.ex[e.k]).map(e=>e.n+(G.ex[e.k]>1?' ×'+G.ex[e.k]:'')).join(', ');card('Pause',num(G.n)+' Soldaten, '+num(G.kills)+' Gegner besiegt.'+(x?' Extras: '+x+'.':''),[['Weiterspielen',()=>{mode='play';shut()},M],...(G.tag?[]:[['Neu starten',()=>start(G.mode,G.L)]]),['Zur Burg',hub]].concat(schalter(()=>{mode='play';pause()}),[['Feedback senden',KF.melden]]))}
+/* Oben in der Schlacht steht nur die Beute, den Rest erklärt dieser Satz */
+function beuteText(g,c){const b=c-Math.round(g.loot*.7+g.t*.6);return'Beute: '+num(c)+' Gold'+(b>0?', davon '+num(b)+' Bonus deiner Goldmine':'')+'.'}
+var unter=(d,w)=>', nur '+(d===1?'1 Sekunde':d+' Sekunden')+' unter '+w;
 function reward(g){
   const m=1+.1*(S.b.mine-1);
   if(g.mode==='level')return Math.round((g.L<S.L?.4:1)*((g.over>0?60+18*g.L:(15+6*g.L)*Math.min(1,g.t/50))+g.loot)*m);
@@ -898,7 +902,8 @@ function finish(){
   }else{
     const t=Math.floor(g.t),r=!g.tag&&t>S.best;if(r)S.best=t;save();
     if(g.tag&&g.tag.duell)return duellEnde(g,t,c,up);
-    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten'+(g.tag||r||S.best-t>Math.min(30,S.best*.2)?'':S.best===t?', genau dein Rekord':', nur '+(S.best-t===1?'1 Sekunde':S.best-t+' Sekunden')+' unter deinem Rekord')+'. '+num(g.kills)+' Gegner besiegt. Beute: '+num(c)+' Gold.'+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zur Arena',()=>{heim();arena()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Freund herausfordern',()=>{heim();duellNeu()}],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
+    card(g.tag?(g.tag.woche?'Wochenprüfung vorbei':'Tagesschlacht vorbei'):r?'Neuer Rekord':'Belagerung vorbei',t+' Sekunden gehalten'+(g.tag?(g.tag.best||0)<t||g.tag.best-t>Math.min(30,g.tag.best*.2)?'':g.tag.best===t?', genau deine Bestzeit':unter(g.tag.best-t,'deiner Bestzeit'):r||S.best-t>Math.min(30,S.best*.2)?'':S.best===t?', genau dein Rekord':unter(S.best-t,'deinem Rekord'))+'. '+num(g.kills)+' Gegner besiegt. '+beuteText(g,c)+up,(g.tag&&g.tag.woche?[['Nochmal versuchen',()=>{heim();pruefungLos(g.tag)},M],['Zur Rangliste',()=>{heim();KF.board('pruefung')}],['Zur Burg',hub]]:g.tag?[['Zur Burg',hub,M],['Zur Arena',()=>{heim();arena()}]]:[['Zur Burg',hub,M],['Nochmal',again],['Freund herausfordern',()=>{heim();duellNeu()}],['Ergebnis teilen',()=>teilen(t,g.kills,r)]]).concat(KF.gast?[['Konto anlegen',()=>{heim();KF.konto()}]]:[]));
+    if(g.tag)g.tag.best=Math.max(g.tag.best||0,t);
     const tx=$('tx').textContent;KF.end(g,t).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});
   }
 }
