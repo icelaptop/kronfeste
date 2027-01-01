@@ -121,7 +121,7 @@
           D('rows').append(tr);
         }
         if (pr) { const w = wochenPlan(A.regel); D('bi').textContent = w.n + ' mit ' + HERO[w.hero].n + '. Gleiche Burg für alle, endet Sonntag um Mitternacht.' + (L.length ? '' : ' Noch niemand dabei. Hol dir den ersten Platz!'); return; }
-        D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Turm des Tages, wenigste Züge zuerst' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
+        D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Wenigste Züge zuerst. Bei Gleichstand zählt, wer früher fertig war.' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
     },
     /* Spielerkarte: öffentliche Werte eines Spielers neben den eigenen, der bessere ist golden */

@@ -77,13 +77,21 @@ var EXTRA=[
 var RANK=[[0,'Bauer'],[2,'Knappe'],[6,'Ritter'],[14,'Freiherr'],[24,'Graf'],[38,'Fürst'],[58,'König'],[90,'Kriegskönig'],[140,'Legende'],[190,'Drachenreiter'],[260,'Sturmkaiser'],[340,'Unsterblicher'],[450,'Sagenheld'],[600,'Drachenfürst'],[800,'Sternenkönig'],[1050,'Ewiger Kaiser']],ruhm=()=>S.L-1+allStars(),stufe=(p=ruhm())=>RANK.filter(r=>p>=r[0]).length-1;
 var HERO=[{n:'Runa',s:'Feuer-regen',d:'verbrennt alle Gegner auf der Brücke',b:1},{n:'Falk',s:'Pfeil-sturm',d:'lässt den Trupp kurz doppelt so schnell schießen',b:2},{n:'Isa',s:'Frost-hauch',d:'friert alle Gegner für einige Sekunden ein',b:3},{n:'Orik',s:'Donner-schlag',d:'schleudert alle Gegner weit zurück',b:8}];
 var rank=()=>RANK[stufe()][1],area=l=>AREA[(l-1)%40]+(l>40?' '+(Math.floor((l-1)/40)+1):'');
+/* Ausbau als „jetzt → danach“ */
+var pfeil=(a,b)=>b?a+'\u00a0→\u00a0'+b:''+a,proz=(l,k)=>'+'+(l-1)*k+'\u00a0%';
+/* Was die Kraft eines Helden gerade bewirkt. Isa und Falk haben eine Höchstdauer, dann hilft ihnen die Halle nicht mehr */
+var MAXZEIT={1:[5,12],2:[4,8]},heldKraft=i=>1+.15*(S.b.held-1)+.1*(hlv(i)-1),heldVoll=i=>!!MAXZEIT[i]&&heldKraft(i)*MAXZEIT[i][0]>=MAXZEIT[i][1];
+function heldText(i){
+  const h=HERO[i],n=h.s.replace('-',''),m=MAXZEIT[i],k=m&&Math.min(m[1],heldKraft(i)*m[0]),z=m&&(Math.round(k*10)/10).toLocaleString('de-DE')+'\u00a0Sekunden';
+  return m?n+(i===1?': '+z+' lang doppelt so schnell schießen':': '+z+' lang sind alle Gegner eingefroren')+(heldVoll(i)?', mehr geht nicht':''):n+' '+h.d+', Kraft\u00a0+'+num(Math.round((heldKraft(i)-1)*100))+'\u00a0%';
+}
 var BLD={
-  burg:{n:'Burg',d:l=>'Andere Gebäude bis Stufe '+l*3+(HERO.some(h=>h.b===l+1)?'. Nächste Stufe bringt '+HERO.find(h=>h.b===l+1).n:''),c:l=>Math.round(120*Math.pow(l,1.7))},
-  kas:{n:'Kaserne',d:l=>(l+1)+' Soldaten zu Beginn jeder Schlacht'},
-  schm:{n:'Schmiede',d:l=>'+'+(l-1)*10+'\u00a0%\u00a0Schaden'},
-  sch:{n:'Schießstand',d:l=>'+'+(l-1)*6+'\u00a0%\u00a0Schusstempo'},
-  mine:{n:'Goldmine',d:l=>'+'+(l-1)*10+' % Beute und '+l+' Gold pro Minute, auch wenn du nicht spielst (bis 8 Stunden)'},
-  held:{n:'Heldenhalle',d:l=>'+'+(l-1)*15+'\u00a0%\u00a0Heldenkraft'}
+  burg:{n:'Burg',d:(l,n)=>'Andere Gebäude bis Stufe '+pfeil(l*3,n&&n*3)+(HERO.some(h=>h.b===l+1)?'. Nächste Stufe bringt '+HERO.find(h=>h.b===l+1).n:''),c:l=>Math.round(120*Math.pow(l,1.7))},
+  kas:{n:'Kaserne',d:(l,n)=>pfeil(l+1,n&&n+1)+' Soldaten zu Beginn jeder Schlacht'},
+  schm:{n:'Schmiede',d:(l,n)=>pfeil(proz(l,10),n&&proz(n,10))+'\u00a0Schaden'},
+  sch:{n:'Schießstand',d:(l,n)=>pfeil(proz(l,6),n&&proz(n,6))+'\u00a0Schusstempo'},
+  mine:{n:'Goldmine',d:(l,n)=>pfeil(proz(l,10),n&&proz(n,10))+'\u00a0Beute. '+pfeil(l,n)+' Gold pro Minute, auch wenn du nicht spielst (bis 8 Stunden)'},
+  held:{n:'Heldenhalle',d:(l,n)=>pfeil(proz(l,15),n&&proz(n,15))+'\u00a0Heldenkraft'}
 };
 function cost(k){const l=S.b[k];return BLD[k].c?BLD[k].c(l):Math.round(45*Math.pow(l,1.35)/5)*5}
 function capped(k){return k!=='burg'&&S.b[k]>=S.b.burg*3}
@@ -733,7 +741,7 @@ var mode='hub',prev=0,acc=0,endT=0,hudT='';
 function card(t,x,acts,pic){
   $('pic').hidden=!pic;if(pic)$('pic').src=pic;
   $('ti').textContent=t;$('tx').textContent=x;$('acts').textContent='';
-  acts.forEach(([l,f,o={}],i)=>{if(o.kopf){const h=document.createElement('h3');h.textContent=l;$('acts').append(h);return}const b=document.createElement('button');b.id='act'+i;if(o.img){const m=new Image();m.src=o.img;m.alt='';b.append(m);const s=document.createElement('span');s.textContent=l;b.append(s)}else b.textContent=l;if(o.sub){const m=document.createElement('small');m.textContent=o.sub;b.append(m)}if(o.main)b.className='main';if(o.on)b.className='on';if(o.half)b.classList.add('half');if(o.an!=null){b.className='schalter';b.setAttribute('role','switch');b.setAttribute('aria-checked',o.an);b.append(document.createElement('i'))}if(o.img)b.classList.add('img');if(o.bar!=null)b.style.background=`linear-gradient(90deg,#e9b860 ${o.bar*100}%,#f3d9b1 0)`,b.style.opacity=1;b.disabled=!!o.off;if(/^[★☆]/.test(l))b.className='star';b.onclick=f;$('acts').append(b)});
+  acts.forEach(([l,f,o={}],i)=>{if(o.kopf){const h=document.createElement('h3');h.textContent=l;$('acts').append(h);return}const b=document.createElement('button');b.id='act'+i;if(o.img){const m=new Image();m.src=o.img;m.alt='';b.append(m);const s=document.createElement('span');s.textContent=l;b.append(s)}else b.textContent=l;if(o.sub){const m=document.createElement('small');m.textContent=o.sub;b.append(m)}if(o.fort){const m=document.createElement('em'),u=document.createElement('u'),q=document.createElement('b');m.className='fort';u.style.width=clamp(o.fort[0]*100,0,100)+'%';q.textContent=o.fort[1];m.append(u,q);b.append(m)}if(o.main)b.className='main';if(o.on)b.className='on';if(o.half)b.classList.add('half');if(o.an!=null){b.className='schalter';b.setAttribute('role','switch');b.setAttribute('aria-checked',o.an);b.append(document.createElement('i'))}if(o.img)b.classList.add('img');if(o.bar!=null)b.style.background=`linear-gradient(90deg,#e9b860 ${o.bar*100}%,#f3d9b1 0)`,b.style.opacity=1;b.disabled=!!o.off;if(/^[★☆]/.test(l))b.className='star';b.onclick=f;$('acts').append(b)});
   $('veil').hidden=false;$('card').scrollTop=0;
 }
 var shut=()=>{$('veil').hidden=true},M={main:1};
@@ -778,10 +786,11 @@ function hub(){
 }
 function build(k){
   const b=BLD[k],l=S.b[k],c=cost(k),cap=capped(k),A=[];
-  A.push([cap?'Zuerst die Burg ausbauen':S.gold<c?'Noch '+num(c-S.gold)+' Gold nötig':'Ausbauen für '+num(c)+' Gold',()=>{if(buy(k)){audio();snd('build');if(!(S.tip&1)||HINW===1){S.tip|=1;save();hinweis(2)}scene();build(k)}},{main:1,off:cap||S.gold<c}]);
-  if(k==='held')HERO.forEach((h,i)=>{const lock=S.b.burg<h.b;const x=S.hx[i]||0,v=hlv(i),lo=20*v*(v-1);A.push([h.n+' Stufe '+v+(S.hero===i?' (aktiv)':''),()=>{S.hero=i;save();build(k)},{on:S.hero===i,off:lock,img:FACE(i),sub:lock?'Ab Burg Stufe '+h.b:h.s.replace('-','')+' '+h.d+'. Erfahrung '+(x-lo)+' von '+40*v}])});
+  const fehlt=c-S.gold,mine=Math.ceil(fehlt/income()),leer=k==='held'&&heldVoll(S.hero);
+  A.push([cap?'Zuerst die Burg ausbauen':S.gold<c?'Noch '+num(c-S.gold)+' Gold nötig':'Ausbauen für '+num(c)+' Gold',()=>{if(cap)return build('burg');if(buy(k)){audio();snd('build');if(!(S.tip&1)||HINW===1){S.tip|=1;save();hinweis(2)}scene();build(k)}},{main:!leer,off:!cap&&S.gold<c,sub:cap?'Mehr erlaubt deine Burg noch nicht':S.gold<c?'Mine und Sterne: etwa '+(mine<60?mine+(mine===1?' Minute':' Minuten'):dauer(mine*60)):''}]);
+  if(k==='held')HERO.forEach((h,i)=>{const lock=S.b.burg<h.b;const x=S.hx[i]||0,v=hlv(i),lo=20*v*(v-1);A.push([h.n+' Stufe '+v+(S.hero===i?' (aktiv)':''),()=>{S.hero=i;save();build(k)},{on:S.hero===i,off:lock,img:FACE(i),sub:lock?'Ab Burg Stufe '+h.b:heldText(i),fort:lock?null:[(x-lo)/(40*v),num(x-lo)+' von '+num(40*v)+' bis Stufe '+(v+1)]}])});
   A.push(['Schließen',shut]);
-  card(b.n+' Stufe '+l,'Jetzt: '+b.d(l)+'.'+(cap?'':' Danach: '+b.d(l+1)+'.'),A);
+  card(b.n+' Stufe '+l,b.d(l,cap?0:l+1)+'.'+(leer?' '+HERO[S.hero].n+' bringt das nichts mehr, '+(S.hero===1?'sein Pfeilsturm':'ihr Frosthauch')+' dauert schon so lange wie möglich.':''),A);
 }
 var FC=[],FACE=i=>FC[i]=FC[i]||face(i);
 function tasks(){
