@@ -3011,3 +3011,137 @@ begin
   return json_build_object('ok',true);
 end $function$;
 
+
+
+-- 1.20.6 Verwaltung: Protokoll der Fehlversuche, Hoechstdauer, Bindung an die Spielsitzung, zweiter Faktor
+alter table kf.verwalter add column if not exists geheim bytea, add column if not exists neu_geheim bytea, add column if not exists notfall bytea, add column if not exists schritt bigint not null default 0;
+delete from kf.vw_sitzung;
+alter table kf.vw_sitzung add column if not exists beginn timestamptz not null default now(), add column if not exists spiel bytea;
+
+create or replace function kf.totp(p_geheim bytea, p_schritt bigint) returns text language plpgsql immutable set search_path='' as $$
+declare h bytea := extensions.hmac(decode(lpad(to_hex(p_schritt),16,'0'),'hex'), p_geheim, 'sha1'); o int := get_byte(h,19) & 15;
+begin
+  return lpad(((((get_byte(h,o) & 127)::bigint << 24) + (get_byte(h,o+1) << 16) + (get_byte(h,o+2) << 8) + get_byte(h,o+3)) % 1000000)::text,6,'0');
+end $$;
+create or replace function kf.base32(p bytea) returns text language sql immutable set search_path='' as $$
+  select string_agg(substr('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', substring(('x'||encode(p,'hex'))::bit(160) from j*5+1 for 5)::bit(5)::int+1, 1),'' order by j) from generate_series(0,31) j $$;
+
+-- Jeder Code gilt nur einmal. Der Notfallcode schaltet den zweiten Faktor ab
+create or replace function kf.vw_code(p_i bigint, p_code text) returns boolean language plpgsql set search_path='' as $$
+declare v kf.verwalter; c text := upper(regexp_replace(left(coalesce(p_code,''),40),'[^0-9A-Za-z]','','g')); s bigint := floor(extract(epoch from now())/30)::bigint; k bigint;
+begin
+  select * into v from kf.verwalter where spieler=p_i for update;
+  if v.geheim is null then return true; end if;
+  if c ~ '^[0-9]{6}$' then
+    for k in s-1..s+1 loop
+      if k > v.schritt and kf.totp(v.geheim,k) = c then update kf.verwalter set schritt=k where spieler=p_i; return true; end if;
+    end loop;
+  elsif length(c)=20 and v.notfall = extensions.digest(c,'sha256') then
+    update kf.verwalter set geheim=null, neu_geheim=null, notfall=null, schritt=0 where spieler=p_i;
+    insert into kf.vw_protokoll(wer,aktion) select nick,'Notfallcode benutzt' from kf.spieler where id=p_i;
+    return true;
+  end if;
+  return false;
+end $$;
+create or replace function kf.vw_fehler(p_i bigint, p_art text) returns void language plpgsql set search_path='' as $$
+declare f int;
+begin
+  update kf.verwalter set fehlversuche=case when fehlversuche>=4 then 0 else fehlversuche+1 end, gesperrt_bis=case when fehlversuche>=4 then now()+interval '15 minutes' end where spieler=p_i returning fehlversuche into f;
+  insert into kf.vw_protokoll(wer,aktion,einzelheit) select nick,p_art,case when f=0 then 'Danach 15 Minuten gesperrt' else '' end from kf.spieler where id=p_i;
+  if f=0 then delete from kf.vw_sitzung where spieler=p_i; end if;
+end $$;
+
+drop function if exists public.kf_verwaltung(text,text,boolean);
+create or replace function public.kf_verwaltung(p_token text, p_pw text, p_neu boolean default false, p_code text default null) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); v kf.verwalter; t text; erst boolean := false; davor timestamptz; fehl int;
+begin
+  if i is null then return json_build_object('fehler','anmelden'); end if;
+  select * into v from kf.verwalter where spieler=i for update;
+  if v.spieler is null then
+    insert into kf.vw_protokoll(wer,aktion,betrifft,ziel) select '','Fremder Versuch',nick,i from kf.spieler where id=i and not exists(select 1 from kf.vw_protokoll where ziel=i and aktion='Fremder Versuch' and am > now()-interval '1 day');
+    return json_build_object('fehler','verboten');
+  end if;
+  if v.gesperrt_bis > now() then return json_build_object('fehler','gesperrt'); end if;
+  if v.pw is null then
+    if not coalesce(p_neu,false) then return json_build_object('fehler','einrichten'); end if;
+    if p_pw is null or length(p_pw) < 12 or octet_length(p_pw) > 72 or (select pw from kf.spieler where id=i) = extensions.crypt(p_pw,(select pw from kf.spieler where id=i)) then return json_build_object('fehler','schwach'); end if;
+    erst := true;
+  elsif p_pw is null or octet_length(p_pw) > 72 or v.pw <> extensions.crypt(p_pw, v.pw) then
+    perform kf.vw_fehler(i,'Falsches Passwort'); return json_build_object('fehler','falsch');
+  end if;
+  if v.geheim is not null then
+    if coalesce(trim(p_code),'') = '' then return json_build_object('fehler','code'); end if;
+    if not kf.vw_code(i,p_code) then perform kf.vw_fehler(i,'Falscher Code'); return json_build_object('fehler','codefalsch'); end if;
+  end if;
+  update kf.verwalter set fehlversuche=0, gesperrt_bis=null, pw=case when erst then extensions.crypt(p_pw, extensions.gen_salt('bf',11)) else pw end where spieler=i;
+  select max(am) into davor from kf.vw_protokoll where aktion='Anmeldung';
+  select count(*) into fehl from kf.vw_protokoll where aktion in('Falsches Passwort','Falscher Code','Fremder Versuch') and am > coalesce(davor,'-infinity');
+  t := encode(extensions.gen_random_bytes(32),'hex');
+  delete from kf.vw_sitzung where spieler=i;
+  insert into kf.vw_sitzung(hash,spieler,bis,spiel) values(extensions.digest(t,'sha256'), i, now()+interval '20 minutes', extensions.digest(p_token,'sha256'));
+  insert into kf.vw_protokoll(wer,aktion) select nick,'Anmeldung' from kf.spieler where id=i;
+  return json_build_object('vw',t,'davor',davor,'fehl',fehl);
+end $$;
+
+-- Gueltig nur mit genau der Spielsitzung, in der sie begonnen wurde: 20 Minuten ab der letzten Nutzung, hoechstens 8 Stunden
+create or replace function kf.verwalter_wer(p_token text, p_vw text) returns bigint language plpgsql set search_path='' as $$
+declare i bigint;
+begin
+  update kf.vw_sitzung set bis=least(now()+interval '20 minutes', beginn+interval '8 hours') where hash=extensions.digest(coalesce(p_vw,''),'sha256') and bis > now() and spiel=extensions.digest(coalesce(p_token,''),'sha256') and spieler=kf.wer(p_token) returning spieler into i;
+  return i;
+end $$;
+
+create or replace function kf.vw_schliessen() returns trigger language plpgsql security definer set search_path='' as $$
+begin delete from kf.vw_sitzung where spieler=new.id; return null; end $$;
+drop trigger if exists vw_schliessen on kf.spieler;
+create trigger vw_schliessen after update of pw on kf.spieler for each row when (old.pw is distinct from new.pw) execute function kf.vw_schliessen();
+
+create or replace function public.kf_vwfaktor(p_token text, p_vw text, p_aktion text, p_code text default null) returns json
+language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.verwalter_wer(p_token,p_vw); v kf.verwalter; s bigint := floor(extract(epoch from now())/30)::bigint; k bigint; g bytea; n text;
+begin
+  if i is null then return json_build_object('fehler','abgelaufen'); end if;
+  select * into v from kf.verwalter where spieler=i for update;
+  if p_aktion = 'start' and v.geheim is null then
+    g := extensions.gen_random_bytes(20); update kf.verwalter set neu_geheim=g where spieler=i;
+    return json_build_object('geheim',kf.base32(g));
+  elsif p_aktion = 'an' and v.geheim is null and v.neu_geheim is not null then
+    for k in s-1..s+1 loop
+      if kf.totp(v.neu_geheim,k) = regexp_replace(left(coalesce(p_code,''),20),'\s','','g') then
+        n := upper(encode(extensions.gen_random_bytes(10),'hex'));
+        update kf.verwalter set geheim=neu_geheim, neu_geheim=null, schritt=k, notfall=extensions.digest(n,'sha256') where spieler=i;
+        insert into kf.vw_protokoll(wer,aktion) select nick,'Zweiter Faktor eingeschaltet' from kf.spieler where id=i;
+        return json_build_object('ok',true,'notfall',regexp_replace(n,'(.{5})(?=.)','\1-','g'));
+      end if;
+    end loop;
+    return json_build_object('fehler','codefalsch');
+  elsif p_aktion = 'aus' and v.geheim is not null then
+    if not kf.vw_code(i,p_code) then perform kf.vw_fehler(i,'Falscher Code'); return json_build_object('fehler','codefalsch'); end if;
+    update kf.verwalter set geheim=null, neu_geheim=null, notfall=null, schritt=0, fehlversuche=0 where spieler=i;
+    insert into kf.vw_protokoll(wer,aktion) select nick,'Zweiter Faktor ausgeschaltet' from kf.spieler where id=i;
+    return json_build_object('ok',true);
+  end if;
+  return json_build_object('fehler','aktion');
+end $$;
+
+do $do$
+declare d text; a text;
+begin
+  d := pg_get_functiondef('public.kf_vwdaten(text,text)'::regprocedure);
+  a := $x$'aussen',(select zuletzt from kf.zugang),$x$;
+  if position('''faktor''' in d) = 0 then
+    if (length(d)-length(replace(d,a,''))) <> length(a) then raise exception 'vwdaten passt nicht'; end if;
+    execute replace(d,a,a||$x$ 'faktor',(select v.geheim is not null from kf.verwalter v join kf.vw_sitzung s on s.spieler=v.spieler where s.hash=extensions.digest(p_vw,'sha256')),$x$);
+  end if;
+  d := pg_get_functiondef('public.kf_vwtun(text,text,text,bigint,text)'::regprocedure);
+  a := $x$begin t := p_text::timestamptz; exception$x$;
+  if position('isfinite' in d) = 0 then
+    if (length(d)-length(replace(d,a,''))) <> length(a) then raise exception 'vwtun passt nicht'; end if;
+    execute replace(d,a,$x$begin t := p_text::timestamptz; if not isfinite(t) then return json_build_object('fehler','zeit'); end if; exception$x$);
+  end if;
+end $do$;
+
+revoke execute on function public.kf_verwaltung(text,text,boolean,text), public.kf_vwfaktor(text,text,text,text) from public;
+grant execute on function public.kf_verwaltung(text,text,boolean,text), public.kf_vwfaktor(text,text,text,text) to anon, authenticated;
+revoke all on function kf.totp(bytea,bigint), kf.base32(bytea), kf.vw_code(bigint,text), kf.vw_fehler(bigint,text), kf.vw_schliessen(), kf.verwalter_wer(text,text) from public, anon, authenticated;

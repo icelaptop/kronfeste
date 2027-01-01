@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'sha256-pl5dmt2MiAPhzWzO8+D5CNII9fgZTciGxc6lzk2j8G0=' 'sha256-EihiqpSflV4cFBxC5EO568fCacpsEp0HiSzx+aMUY1E=' 'sha256-JBsGODLA73qhyglO3dw7fGuye3V8tIbh1ZDKOxi4fEk='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://bvukkcvudxyvopogiydw.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'none'; script-src 'sha256-m+zCrwht5zm9RPkJ5OLrzVpkue08lJ0C4JfQNJirM7o=' 'sha256-IOf9Ju/QRuzLHuqFAn74ovk+duR4VhnVvvKmwnTRUH8=' 'sha256-ppVrUZaMfhNxofYCDnCB4XWQMpmFdwV6V+PgZbRGB3g='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://bvukkcvudxyvopogiydw.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -8,3 +8,7 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-origin
   Cache-Control: no-cache
+/verwaltung*
+  ! Cache-Control
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow

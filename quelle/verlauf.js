@@ -1,5 +1,6 @@
 /* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken */
 var VERLAUF=[
+  ['1.20.6','Technische Verbesserungen',['Verbesserungen im Hintergrund. Am Spiel selbst ändert sich nichts.']],
   ['1.20.5','Ausbauhinweis beim Schießstand',['Der gelbe Pfeil beim Schießstand ist wieder ganz zu sehen. Vorher hat ihn die Arena halb verdeckt.']],
   ['1.20.4','Mehr Kontrolle über dein Konto',['Im Profil kannst du deinen Nickname ändern, einmal in 30 Tagen. Spielstand, Rekorde und Erfolge bleiben dir.','Mit „Meine Daten herunterladen“ bekommst du alles, was zu deinem Konto gespeichert ist, als Datei.','Der Datenschutztext ist ergänzt.']],
   ['1.20.3','Restzeit und Auto für die Heldenkraft',['Der Knopf der Heldenkraft zählt jetzt herunter und leuchtet auf, sobald sie wieder bereit ist.','Bei Angriffen auf Gebiete kannst du „Auto“ einschalten, dann löst dein Held sie selbst aus. In Belagerung und Arena entscheidest weiterhin du.','Die Zahl deiner Soldaten steht jetzt über dem Trupp und wird nicht mehr verdeckt.']],

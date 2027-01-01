@@ -23,7 +23,7 @@ Kostenloses Burg- und Kampfspiel im Browser, ohne Werbung und ohne Käufe. Spiel
 
 ## Verwaltung
 
-`verwaltung.html` zeigt Spieler, Markierungen, Schummelprotokoll, Meldungen und Sicherungen. Zugang hat nur ein Konto, das in `kf.verwalter` steht, zusammen mit einem eigenen Verwaltungspasswort. Vergessen? `update kf.verwalter set pw=null;` und auf der Seite neu festlegen.
+`verwaltung.html` zeigt Spieler, Markierungen, Schummelprotokoll, Meldungen und Sicherungen. Zugang hat nur ein Konto, das in `kf.verwalter` steht, zusammen mit einem eigenen Verwaltungspasswort. Vergessen? `update kf.verwalter set pw=null;` und auf der Seite neu festlegen. Handy und Notfallcode verloren? `update kf.verwalter set geheim=null, notfall=null;` schaltet den zweiten Faktor ab.
 
 Gold und Heldenerfahrung gibt es nur für beim Server angemeldete Schlachten, sobald `kf.schalter` für `schlachten` einen vergangenen Zeitpunkt enthält.
 

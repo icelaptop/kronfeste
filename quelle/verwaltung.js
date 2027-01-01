@@ -7,10 +7,18 @@
   const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
   const zeit = x => x ? new Date(x).toLocaleString('de-AT', { timeZone: 'Europe/Vienna', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nie', num = x => Number(x || 0).toLocaleString('de-DE');
   const sag = (t, schlecht) => { $('meldung').textContent = t; $('meldung').style.background = schlecht ? '#a3262f' : ''; $('meldung').hidden = !t; if (t && !schlecht) setTimeout(() => { $('meldung').hidden = true; }, 5000); };
-  const F = { anmelden: 'Bitte melde dich zuerst im Spiel mit deinem Konto an und lade diese Seite dann neu.', verboten: 'Dieses Konto hat hier keinen Zugang.', gesperrt: 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', falsch: 'Das Passwort stimmt nicht.', schwach: 'Bitte mindestens 12 Zeichen und nicht dein Spielpasswort.', abgelaufen: 'Deine Sitzung ist abgelaufen. Bitte melde dich neu an.', unbekannt: 'Das gibt es nicht mehr.', zeit: 'Diese Sicherung gibt es nicht mehr.', fehlt: 'In dieser Sicherung ist der Spieler noch nicht enthalten.' };
+  const F = { anmelden: 'Bitte melde dich zuerst im Spiel mit deinem Konto an und lade diese Seite dann neu.', verboten: 'Dieses Konto hat hier keinen Zugang.', gesperrt: 'Zu viele Versuche. Bitte in 15 Minuten nochmal.', falsch: 'Das Passwort stimmt nicht.', code: 'Bitte gib noch den Code aus deiner Authenticator-App ein.', codefalsch: 'Der Code stimmt nicht oder wurde schon benutzt. Warte auf den nächsten.', schwach: 'Bitte mindestens 12 Zeichen und nicht dein Spielpasswort.', abgelaufen: 'Deine Sitzung ist abgelaufen. Bitte melde dich neu an.', unbekannt: 'Das gibt es nicht mehr.', zeit: 'Diese Sicherung gibt es nicht mehr.', fehlt: 'In dieser Sicherung ist der Spieler noch nicht enthalten.' };
   const ART = { gestrichen: 'Gold gestrichen', abgelehnt: 'Ausbau abgelehnt', gast: 'Gast-Spielstand gekürzt', helden: 'Heldenerfahrung gekürzt' }, TAT = { nachricht: 'Nachricht', zurueck: 'Zurückgesetzt', rekord: 'Rekord entfernt', markierung: 'Markierung gelöscht', meldung: 'Meldung' };
-  function raus(t) { vw = ''; D = null; $('haupt').hidden = true; $('ab').hidden = true; $('login').hidden = false; $('pw').value = $('pw2').value = ''; if (t) sag(t, true); }
-  async function laden() { const d = await rpc('vwdaten', T()); if (d.fehler) return raus(F[d.fehler]); D = d; zeigen(); }
+  const RUHE = 15 * 6e4; let zuletzt = 0, info = null;
+  function raus(t) {
+    vw = ''; D = info = null; for (const i of ['lage', 'reiter', 'inhalt', 'ft', 'fx', 'ff']) $(i).textContent = ''; $('frage').hidden = true; $('fj').onclick = null; $('co').value = ''; $('lp3').hidden = true;
+    $('haupt').hidden = true; $('ab').hidden = true; $('login').hidden = false; $('pw').value = $('pw2').value = ''; sag(t || '', true);
+  }
+  // Nach 15 Minuten ohne Eingabe verschwinden alle Daten vom Bildschirm, auch nach dem Aufwachen des Geräts
+  const ruhe = () => { if (vw && Date.now() - zuletzt > RUHE) { rpc('vwraus', T()).catch(() => {}); raus('Nach 15 Minuten ohne Eingabe abgemeldet.'); } };
+  for (const e of ['pointerdown', 'keydown', 'wheel']) addEventListener(e, () => { ruhe(); zuletzt = Date.now(); }, { passive: true, capture: true });
+  setInterval(ruhe, 1e4); document.addEventListener('visibilitychange', ruhe); addEventListener('pagehide', () => { if (vw) raus(); });
+  async function laden() { const w = vw, d = await rpc('vwdaten', T()); if (w !== vw) return; if (d.fehler) return raus(F[d.fehler]); D = d; zeigen(); }
   function frage(titel, text, feld, tun) {
     $('ft').textContent = titel; $('fx').textContent = text; $('ff').textContent = ''; if (feld) $('ff').append(feld); $('frage').hidden = false; $('fj').disabled = false;
     $('fj').onclick = async () => { $('fj').disabled = true; try { const d = await tun(); if (d.fehler === 'abgelaufen') { $('frage').hidden = true; return raus(F.abgelaufen); } $('frage').hidden = true; if (d.fehler) sag(F[d.fehler] || 'Das hat nicht geklappt.', true); else { sag('Erledigt.'); await laden(); } } catch (e) { $('fj').disabled = false; sag('Keine Verbindung zum Server.', true); } };
@@ -31,22 +39,42 @@
     k.append(t); return k;
   }
   const karte = (kopf, ...z) => { const k = el('div', null, 'karte'); k.append(el('b', kopf)); for (const x of z) if (x) k.append(typeof x === 'string' ? el('p', x, 'text') : x); return k; };
+  function code(text, aktion, dann) {
+    const f = el('input'); f.inputMode = 'numeric'; f.maxLength = 30; f.autocomplete = 'one-time-code'; f.setAttribute('aria-label', 'Code');
+    const b = knopf(text, async () => { b.disabled = true; try { const d = await rpc('vwfaktor', { ...T(), p_aktion: aktion, p_code: f.value }); if (d.fehler === 'abgelaufen') return raus(F.abgelaufen); if (d.fehler) sag(F[d.fehler] || 'Das hat nicht geklappt.', true); else await dann(d); } catch (e) { sag('Keine Verbindung zum Server.', true); } b.disabled = false; }, aktion === 'aus' ? 'rot' : 'main');
+    return [f, b];
+  }
+  function sicherheit() {
+    const L = [karte('Vorherige Anmeldung', info && info.davor ? zeit(info.davor) : 'keine', 'Fehlversuche seither: ' + (info ? info.fehl : 0) + '. Einzelheiten stehen im Verlauf.')], k = el('div', null, 'karte'); L.push(k);
+    k.append(el('b', 'Zweiter Faktor: ' + (D.faktor ? 'eingeschaltet' : 'ausgeschaltet')));
+    if (D.faktor) { k.append(el('p', 'Für ein neues Handy schaltest du ihn hier aus und richtest ihn danach neu ein. Dazu brauchst du einen frischen Code aus der App.'), ...code('Ausschalten', 'aus', async () => { await laden(); sag('Der zweite Faktor ist aus.'); })); return L; }
+    k.append(el('p', 'Zusätzlich zum Passwort fragt die Verwaltung dann nach einem Code, den nur dein Handy kennt.'));
+    k.append(knopf('Jetzt einrichten', async () => {
+      try {
+        const d = await rpc('vwfaktor', { ...T(), p_aktion: 'start' }); if (d.fehler) return d.fehler === 'abgelaufen' ? raus(F.abgelaufen) : sag('Das hat nicht geklappt.', true);
+        const a = el('a', 'In der Passwort-App öffnen', 'knopf'); a.href = 'otpauth://totp/' + encodeURIComponent('Kronfeste Verwaltung:' + sess.nick) + '?secret=' + d.geheim + '&issuer=' + encodeURIComponent('Kronfeste Verwaltung');
+        k.textContent = ''; k.append(el('b', 'Zweiten Faktor einrichten'), el('p', '1. Öffne deine Passwort- oder Authenticator-App mit diesem Knopf.'), a, el('p', 'Oder trag dort diesen Schlüssel von Hand ein:'), el('p', d.geheim.replace(/(.{4})(?=.)/g, '$1 '), 'geheim'), el('p', '2. Gib hier den sechsstelligen Code aus der App ein.'),
+          ...code('Einschalten', 'an', async x => { const fertig = knopf('Notiert, weiter', () => laden().catch(() => sag('Keine Verbindung zum Server.', true)), 'main'); k.textContent = ''; k.append(el('b', 'Dein Notfallcode'), el('p', 'Schreib ihn auf und bewahre ihn sicher auf. Er wird nur jetzt gezeigt und gilt einmal, falls du dein Handy verlierst.'), el('p', x.notfall, 'geheim'), fertig); sag('Der zweite Faktor ist eingeschaltet.'); }));
+      } catch (e) { sag('Keine Verbindung zum Server.', true); }
+    }, 'main')); return L;
+  }
   function zeigen() {
     const std = D.sicherungen.find(x => x.art === 'stunde'), nacht = D.sicherungen.find(x => x.art === 'nacht'), alt = (x, h) => !x || new Date(D.jetzt) - new Date(x) > h * 36e5, offen = D.meldungen.filter(m => !m.erledigt).length;
-    $('lage').textContent = ''; for (const [t, w, schlecht] of [['Spieler', num(D.anzahl)], ['Stündliche Sicherung', zeit(std && std.am), alt(std && std.am, 2)], ['Nächtliche Sicherung', zeit(nacht && nacht.am), alt(nacht && nacht.am, 26)], ['Zweite Sicherung', zeit(D.aussen), alt(D.aussen, 26)], ['Datenbank', Math.round(D.groesse / 1048576) + ' von 500 MB', D.groesse > 4e8]]) { const d = el('div'); d.append(el('small', t), el('b', w)); if (schlecht) d.append(el('span', 'Bitte prüfen', 'marke')); $('lage').append(d); }
-    $('reiter').textContent = ''; for (const [k, t] of [['spieler', 'Spieler'], ['auffaellig', 'Auffällig'], ['protokoll', 'Schummelprotokoll'], ['meldungen', 'Meldungen' + (offen ? ' (' + offen + ')' : '')], ['verlauf', 'Verlauf']]) $('reiter').append(knopf(t, () => { tab = k; zeigen(); }, tab === k ? 'main' : ''));
+    $('lage').textContent = ''; for (const [t, w, schlecht] of [['Spieler', num(D.anzahl)], ['Stündliche Sicherung', zeit(std && std.am), alt(std && std.am, 2)], ['Nächtliche Sicherung', zeit(nacht && nacht.am), alt(nacht && nacht.am, 26)], ['Zweite Sicherung', zeit(D.aussen), alt(D.aussen, 26)], ['Datenbank', Math.round(D.groesse / 1048576) + ' von 500 MB', D.groesse > 4e8], ['Zweiter Faktor', D.faktor ? 'Ein' : 'Aus', !D.faktor]]) { const d = el('div'); d.append(el('small', t), el('b', w)); if (schlecht) d.append(el('span', 'Bitte prüfen', 'marke')); $('lage').append(d); }
+    $('reiter').textContent = ''; for (const [k, t] of [['spieler', 'Spieler'], ['auffaellig', 'Auffällig'], ['protokoll', 'Schummelprotokoll'], ['meldungen', 'Meldungen' + (offen ? ' (' + offen + ')' : '')], ['verlauf', 'Verlauf'], ['sicherheit', 'Sicherheit']]) $('reiter').append(knopf(t, () => { tab = k; zeigen(); }, tab === k ? 'main' : ''));
     $('reiter').append(knopf('Neu laden', () => laden().catch(() => sag('Keine Verbindung zum Server.', true))));
     const I = $('inhalt'); I.textContent = ''; let L = [];
     if (tab === 'spieler') { const s = el('input'); s.placeholder = 'Nickname suchen'; s.setAttribute('aria-label', 'Nickname suchen'); const box = el('div'), zeig = () => { box.textContent = ''; for (const x of D.spieler.filter(x => x.nick.toLowerCase().includes(s.value.toLowerCase()))) box.append(spieler(x)); }; s.oninput = zeig; zeig(); I.append(s, box); return; }
     if (tab === 'auffaellig') L = D.spieler.filter(s => s.markiert).map(spieler);
     if (tab === 'protokoll') L = D.protokoll.map(p => karte(p.nick + ': ' + (ART[p.art] || p.art), num(p.betrag) + ' zu viel, möglich waren ' + num(p.moeglich) + '. Gebiet ' + p.gebiet + ', ' + p.anzahl + (p.anzahl === 1 ? ' Versuch' : ' Versuche') + ', ' + zeit(p.am) + '.'));
     if (tab === 'meldungen') L = D.meldungen.map(m => karte((m.nick || 'Gast') + ', ' + zeit(m.am) + (m.erledigt ? ' (erledigt)' : ''), m.text, el('small', m.info, 'text'), knopf(m.erledigt ? 'Wieder öffnen' : 'Als erledigt markieren', async e => { e.target.disabled = true; try { const d = await tun('meldung', m.id); if (d.fehler) return d.fehler === 'abgelaufen' ? raus(F.abgelaufen) : sag(F[d.fehler], true); await laden(); } catch (x) { e.target.disabled = false; sag('Keine Verbindung zum Server.', true); } })));
-    if (tab === 'verlauf') L = D.verlauf.map(v => karte((TAT[v.aktion] || v.aktion) + (v.betrifft ? ': ' + v.betrifft : ''), v.einzelheit, el('small', zeit(v.am) + ', ' + v.wer)));
+    if (tab === 'verlauf') L = D.verlauf.map(v => karte((TAT[v.aktion] || v.aktion) + (v.betrifft ? ': ' + v.betrifft : ''), v.einzelheit, el('small', zeit(v.am) + (v.wer ? ', ' + v.wer : ''))));
+    if (tab === 'sicherheit') L = sicherheit();
     if (!L.length) L = [el('p', 'Hier ist gerade nichts.')]; I.append(...L);
   }
   $('login').onsubmit = async e => {
     e.preventDefault(); if ($('lb').disabled) return; if (neu && $('pw').value !== $('pw2').value) return sag('Die beiden Passwörter sind verschieden.', true); $('lb').disabled = true; sag('');
-    try { const d = await rpc('verwaltung', { p_token: sess && sess.token, p_pw: $('pw').value, p_neu: neu }); if (d.vw) { vw = d.vw; neu = false; $('lp2').hidden = true; $('lt').textContent = 'Bitte gib dein Verwaltungspasswort ein.'; $('lb').textContent = 'Anmelden'; await laden(); if (D) { $('login').hidden = true; $('haupt').hidden = false; $('ab').hidden = false; $('pw').value = $('pw2').value = ''; } } else sag(F[d.fehler] || 'Das hat nicht geklappt.', true); } catch (x) { sag('Keine Verbindung zum Server.', true); }
+    try { const d = await rpc('verwaltung', { p_token: sess && sess.token, p_pw: $('pw').value, p_neu: neu, p_code: $('co').value }); if (d.vw) { vw = d.vw; info = d; zuletzt = Date.now(); neu = false; $('co').value = ''; $('lp3').hidden = true; $('lp2').hidden = true; $('lt').textContent = 'Bitte gib dein Verwaltungspasswort ein.'; $('lb').textContent = 'Anmelden'; await laden(); if (D) { $('login').hidden = true; $('haupt').hidden = false; $('ab').hidden = false; $('pw').value = $('pw2').value = ''; if (d.fehl) sag('Seit deiner letzten Anmeldung gab es ' + d.fehl + (d.fehl === 1 ? ' Fehlversuch.' : ' Fehlversuche.') + ' Schau in den Verlauf, falls du das nicht warst.', true); } } else { if (d.fehler === 'code' || d.fehler === 'codefalsch') { $('lp3').hidden = false; $('co').value = ''; $('co').focus(); } sag(F[d.fehler] || 'Das hat nicht geklappt.', d.fehler !== 'code'); } } catch (x) { sag('Keine Verbindung zum Server.', true); }
     $('lb').disabled = false;
   };
   $('ab').onclick = () => { rpc('vwraus', T()).catch(() => {}); raus(); };
