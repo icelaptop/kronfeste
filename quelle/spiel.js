@@ -789,7 +789,7 @@ function map(){
   /* Schmuck nur dort, wo er weder Schilder noch anderen Schmuck berührt */
   const BOX=[],frei=b=>!BOX.some(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]);for(let l=1;l<=N;l++){const w=area(l).length*3.8+13,y=py(l);BOX.push([px(l)-w,y+30,px(l)+w,y+68])}
   for(let l=N;l>=1;l--){const t=theme(l),y=py(l),x0=px(l);
-    for(let j=0,da=0;j<16&&da<6;j++){const x=14+((l*83+j*67)%94)*4,yy=y-16+((l*29+j*37)%60);if(Math.abs(x-x0)<74||Math.abs(x-(px(l+1)+x0)/2)<34&&yy<y||Math.abs(x-(px(l-1)+x0)/2)<34&&yy>=y)continue;const [a,b]=WELT[t].t[j%4],k=.8+(j%3)*.15,bx=[x-20*k,yy-38*k,x+22*k,yy+4];if(!frei(bx))continue;BOX.push(bx);da++;
+    for(let j=0,da=0;j<16&&da<6;j++){const x=24+((l*83+j*67)%88)*4,yy=y-16+((l*29+j*37)%60);if(Math.abs(x-x0)<74||Math.abs(x-(px(l+1)+x0)/2)<34&&yy<y||Math.abs(x-(px(l-1)+x0)/2)<34&&yy>=y)continue;const [a,b]=WELT[t].t[j%4],k=.8+(j%3)*.15,bx=[x-20*k,yy-38*k,x+22*k,yy+4];if(!frei(bx))continue;BOX.push(bx);da++;
       o+=`<g transform="translate(${x} ${yy}) scale(${k})">`+(t===1?P('M-3 0h6v-6h-6Z','#5a4636')+P('M-13 -5L0 -36L13 -5Z',a)+P('M3 -5L0 -36L13 -5Z',b)+P('M-4.500 -25L0 -36L4.500 -25Z','#fff'):t===3?P('M-14 0L-5 -26L2 -31L14 0Z',a)+P('M2 0V-31L14 0Z',b)+(j%2?P('M-5 -20l5 7 -5 8','none','stroke="#ff7a1f" stroke-width="2.500"'):''):t===4&&j%2===0?P('M0 0v-28M0 -10h9v-9M0 -14h-8v-8','none',`stroke="${a}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"`):t===4?P('M-14 0L-6 -13L4 -15L14 0Z',a)+P('M2 0L4 -15L14 0Z',b):t===6?P('M-11 0L-9 -13L-5 -18L-1 -13V0ZM1 0L2 -22L7 -31L12 -22L13 0Z',a)+P('M-5 0V-18L-1 -13V0ZM7 0V-31L12 -22L13 0Z',b):t===7?(j%2?P('M-14 0L-8 -12L2 -17L14 0Z',a)+P('M2 0V-17L14 0Z',b)+P('M-18 2q9 -5 18 0t18 0','none','stroke="#ffffff90" stroke-width="2"'):P('M0 0Q2 -14 6 -24','none','stroke="#8a5a34" stroke-width="3.500"')+P('M6 -24Q-4 -34 -10 -22Q-2 -28 6 -24Q12 -38 22 -28Q14 -30 6 -24Q18 -24 18 -12Q14 -20 6 -24Q0 -20 -3 -10Q-1 -20 6 -24Z',a)):t===5?P('M0 0v-22M0 -12l-9 -13M0 -17l9 -14M0 -22l-2 -12','none',`stroke="${a}" stroke-width="4" stroke-linecap="round"`)+(j%3?'':'<circle cx="12" cy="-7" r="3" fill="#a8ffe6"/>'):P('M-2.500 0h5v-12h-5Z','#5a3426')+`<ellipse cy="-21" rx="12" ry="14" fill="${a}"/><ellipse cx="4" cy="-19" rx="7" ry="10" fill="${b}"/>`)+'</g>'}
   }
   const way=(a,b)=>{let d=`M${px(a)} ${py(a)}`;for(let l=a;l<b;l++)d+=`C${px(l)} ${py(l)-D*.5} ${px(l+1)} ${py(l+1)+D*.5} ${px(l+1)} ${py(l+1)}`;return d};
@@ -944,11 +944,13 @@ var LEI='',LEIQ=0;
 function leiste(){
   LEIQ=0;let r=[242,143,107];
   for(const e of document.elementsFromPoint(innerWidth/2,1).reverse()){
-    if(e===document.body||e===document.documentElement)continue;
+    if(e===document.body||e===document.documentElement||e.id==='leiste')continue;
     const s=getComputedStyle(e),f=e.tagName==='CANVAS'?(fest()?'#0d1233':WELT[TH].s[0]):(s.backgroundImage.startsWith('linear')&&s.backgroundImage.match(/rgba?\([^)]*\)|#\w{6}/)||[s.backgroundColor])[0];
     const m=f[0]==='#'?[1,3,5].map(i=>parseInt(f.slice(i,i+2),16)):f.match(/[\d.]+/g).map(Number),a=m.length>3?m[3]:1;if(a)r=r.map((v,i)=>Math.round(v+(m[i]-v)*a));
   }
   const t='#'+r.map(v=>v.toString(16).padStart(2,'0')).join('');if(t===LEI)return;LEI=t;document.documentElement.style.background=document.body.style.background=t;$('farbe').content=t;
+  /* iOS nimmt die Farbe des obersten fixierten Elements und prüft sie nur, wenn sich dort etwas ändert. Darum jedes Mal ein neuer Streifen */
+  const a=$('leiste'),n=document.createElement('div');n.id='leiste';n.setAttribute('aria-hidden',true);n.style.backgroundColor=t;if(a)a.remove();document.body.append(n);
 }
 var leisteBald=()=>{if(!LEIQ)LEIQ=requestAnimationFrame(leiste)};
 new MutationObserver(leisteBald).observe(document.body,{attributes:true,attributeFilter:['hidden','class'],subtree:true});addEventListener('resize',leisteBald);addEventListener('scroll',leisteBald,{capture:true,passive:true});leisteBald();
