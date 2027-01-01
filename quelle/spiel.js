@@ -823,7 +823,7 @@ function place(l){
 }
 function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','erfolgseite','verlauf','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;COOLT=-1;$('skill').classList.remove('bereit');$('auto').hidden=!autoDarf(G);autoZeigen();KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','erfolgseite','verlauf','recht','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;COOLT=-1;$('skill').classList.remove('bereit');$('auto').hidden=!autoDarf(G);autoZeigen();KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
@@ -838,7 +838,9 @@ function reward(g){
 }
 /* ---------- Einstellungen, Einführung, Teilen ---------- */
 function schalter(f,k){const K=t=>k?[[t,null,{kopf:1}]]:[];return K('Ton').concat([['Musik',()=>{S.mus=!S.mus;audio();save();icons();f()},{an:S.mus}],['Geräusche',()=>{S.snd=!S.snd;audio();save();icons();f()},{an:S.snd,sub:'Schüsse, Treffer'+(festzeit()?', Knallen':'')}]],festzeit()?K('Bild').concat([['Feuerwerk',()=>{S.fw=!S.fw;save();size();if(!G)scene();f()},{an:S.fw}]]):[])}
-function optionen(){card('Einstellungen',$('ver').textContent,schalter(optionen,1).concat([['Mehr',null,{kopf:1}],['Was ist neu?',()=>{shut();verlaufZeigen()}],['Einführung wiederholen',nochmalLernen],['Feedback senden',KF.melden],['Impressum und Datenschutz',()=>{location.href='recht.html'}],['Schließen',shut,M]]))}
+/* Impressum und Datenschutz ohne Seitenwechsel, damit es auch ohne Netz klappt */
+function rechtZeigen(e){if(e&&e.preventDefault)e.preventDefault();$('recht').hidden=false;$('recht').scrollTop=0}
+function optionen(){card('Einstellungen',$('ver').textContent,schalter(optionen,1).concat([['Mehr',null,{kopf:1}],['Was ist neu?',()=>{shut();verlaufZeigen()}],['Einführung wiederholen',nochmalLernen],['Feedback senden',KF.melden],['Impressum und Datenschutz',rechtZeigen],['Schließen',shut,M]]))}
 var LEHRE=[
   {x:.76,t:'Zieh deinen Trupp nach rechts. Jedes Fass dort bringt dir neue Soldaten.',ok:g=>g.cr[1]>=2},
   {x:-.76,t:'Jetzt nach links. Fässer mit Bogen machen deine Pfeile stärker.',ok:g=>g.w>=1},
@@ -948,7 +950,7 @@ cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pagesho
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
 function extra(t){if(t==='arena')return arena();if(S.L<6)return card('Heldenturm','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);turmMenue()}
-$('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('vzu').onclick=()=>{$('verlauf').hidden=true};
+$('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('rlink').onclick=rechtZeigen;$('rzu').onclick=()=>{$('recht').hidden=true};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 /* Farbe der Statusleiste am Handy: was ganz oben am Bildschirm liegt, samt halbdurchsichtiger Ebenen */
 var LEI='',LEIQ=0;

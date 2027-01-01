@@ -21,9 +21,11 @@ vw = re.sub(r'(?:<script src="[^"]+"></script>)+', einbetten, (Q / 'verwaltung.h
 (P / 'verwaltung.html').write_text(vw, 'utf-8')
 konfig = (Q / 'config.js').read_text('utf-8')
 feld = lambda k: re.search(k + r": '([^']*)'", konfig).group(1)
-(P / 'index.html').write_text(seite, 'utf-8')
+recht = (Q / 'recht.html').read_text('utf-8').replace('{{BETREIBER}}', html.escape(feld('betreiber') + '\n' + feld('mail')))
+assert seite.count('{{RECHT}}') == 1  # Derselbe Text als eigene Seite und als Fenster im Spiel
+(P / 'index.html').write_text(seite.replace('{{RECHT}}', re.search(r'<main>(.*)</main>', recht, re.S).group(1).strip()), 'utf-8')
 (P / 'version.js').write_text((Q / 'version.js').read_text('utf-8'), 'utf-8')
-(P / 'recht.html').write_text((Q / 'recht.html').read_text('utf-8').replace('{{BETREIBER}}', html.escape(feld('betreiber') + '\n' + feld('mail'))), 'utf-8')
+(P / 'recht.html').write_text(recht, 'utf-8')
 (P / '_headers').write_text((Q / '_headers').read_text('utf-8').replace('{{SKRIPT}}', ' '.join(hashes)), 'utf-8')
 (P / '404.html').write_text('<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Nicht gefunden</title><p>Diese Seite gibt es nicht. <a href="/">Zur Kronfeste</a></p></html>\n', 'utf-8')
 print('Version', re.search(r"KF_VERSION = '([\d.]+)'", (Q / 'version.js').read_text('utf-8')).group(1), 'gebaut')
