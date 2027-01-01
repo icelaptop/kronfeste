@@ -101,7 +101,7 @@
     },
     async laden() { D('upd').textContent = 'Wird geladen …'; for (let i = 0; i < 20 && CL.ready && (CL.dirty || CL.busy); i++) await new Promise(r => setTimeout(r, 200)); location.reload(); },
     profil() {
-      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = !KF.nick; D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'nf', 'del', 'del1']) D(i).hidden = true; D('datm').textContent = D('nmsg').textContent = '';
+      D('pnick').textContent = KF.nick || 'Gast'; D('kbtn').hidden = D('weg').hidden = !KF.nick; for (const i of ['nneu', 'pwneu', 'cneu']) D(i).setAttribute('aria-expanded', false); D('anlegen').hidden = !!KF.nick; for (const i of ['cf', 'pwf', 'nf', 'del', 'del1']) D(i).hidden = true; D('datm').textContent = D('nmsg').textContent = '';
       const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
       D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
@@ -146,9 +146,9 @@
     D('skzu').onclick = () => { D('skarte').hidden = true; }; D('skarte').onclick = e => { if (e.target === D('skarte')) D('skarte').hidden = true; }; D('skarte').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('skarte').hidden = true; });
     D('mzu').onclick = () => { D('meld').hidden = true; }; D('meld').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') D('meld').hidden = true; });
     D('mform').onsubmit = async e => {
-      e.preventDefault(); const t = D('mtext').value.trim(); if (t.length < 10) { D('mmsg').textContent = 'Bitte beschreib den Fehler etwas genauer.'; return; }
+      e.preventDefault(); const t = D('mtext').value.trim(); if (t.length < 10) { D('mmsg').textContent = 'Bitte schreib noch ein paar Worte mehr.'; return; }
       D('msend').disabled = true; D('mmsg').textContent = 'Wird gesendet …';
-      try { const d = await rpc('melden', { ...T(), p_text: t, p_info: KF.lage() }); if (d.fehler) D('mmsg').textContent = d.fehler === 'oft' ? 'Gerade sind schon viele Meldungen eingegangen. Bitte später nochmal.' : 'Die Meldung ist zu kurz oder zu lang.'; else { D('mmsg').textContent = 'Danke! Deine Meldung ist angekommen.'; D('mtext').value = ''; D('mtext').disabled = true; D('msend').hidden = true; } }
+      try { const d = await rpc('melden', { ...T(), p_text: t, p_info: KF.lage() }); if (d.fehler) D('mmsg').textContent = d.fehler === 'oft' ? 'Gerade sind schon viele Nachrichten eingegangen. Bitte später nochmal.' : 'Dein Text ist zu kurz oder zu lang.'; else { D('mmsg').textContent = 'Danke! Dein Feedback ist angekommen.'; D('mtext').value = ''; D('mtext').disabled = true; D('msend').hidden = true; } }
       catch (x) { D('mmsg').textContent = MSG.netz + ' Dein Text bleibt hier stehen.'; }
       D('msend').disabled = false;
     };
@@ -156,7 +156,8 @@
     D('upd').onclick = KF.laden; KF.zeige(); KF.pruefen(true); setInterval(() => KF.pruefen(), 300000);
     const zeigCode = (c, f) => { D('codebox').hidden = false; D('codetxt').textContent = c; D('codeok').onclick = () => { D('codebox').hidden = true; f(); }; };
     D('codecp').onclick = async () => { try { await navigator.clipboard.writeText(D('codetxt').textContent); D('codecp').textContent = 'Kopiert'; } catch (e) { D('codecp').textContent = 'Bitte abschreiben'; } };
-    D('cneu').onclick = () => { D('cf').hidden = !D('cf').hidden; D('cpw').focus(); };
+    const FORM = { nneu: ['nf', 'nn'], pwneu: ['pwf', 'pa'], cneu: ['cf', 'cpw'] };
+    for (const k in FORM) D(k).onclick = () => { const auf = D(FORM[k][0]).hidden; for (const i in FORM) { D(FORM[i][0]).hidden = !(auf && i === k); D(i).setAttribute('aria-expanded', auf && i === k); } if (auf) { D(FORM[k][1]).focus({ preventScroll: true }); D(FORM[k][0]).scrollIntoView({ block: 'center' }); } };
     D('cf').onsubmit = async e => { e.preventDefault(); try { const d = await rpc('code', { ...T(), p_pw: D('cpw').value }); D('cpw').value = ''; if (d.fehler) { D('cmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } D('cmsg').textContent = ''; D('cf').hidden = true; zeigCode(d.code, () => {}); } catch (x) { D('cmsg').textContent = MSG.netz; } };
     D('bback').onclick = () => { D('board').hidden = true; D('hub').hidden = false; };
     D('raus').onclick = async () => { D('raus').disabled = true; try { await CL.doc.set(JSON.parse(JSON.stringify(S))).catch(e => { if (!e || e.fehler !== 'veraltet') throw e; }); await rpc('abmelden', T()); } catch (e) { D('raus').disabled = false; D('konto').textContent = 'Abmelden braucht eine Verbindung, damit dein Spielstand sicher ist.'; return; } drop(); location.reload(); };
@@ -166,7 +167,6 @@
     D('dnein').onclick = D('dnein2').onclick = leer; D('dja').onclick = () => { leer(); D('del').hidden = false; D('dwort').focus(); };
     D('dwort').oninput = () => { D('dok').disabled = !wort(); };
     D('del').onsubmit = async e => { e.preventDefault(); if (!wort()) return; if (!D('dpw').value) { D('dmsg').textContent = 'Bitte gib auch dein Passwort ein.'; return; } try { const d = await rpc('loeschen', { ...T(), p_pw: D('dpw').value }); if (d.fehler) { D('dmsg').textContent = d.fehler === 'falsch' ? 'Das Passwort stimmt nicht.' : MSG[d.fehler]; return; } drop(); location.reload(); } catch (x) { D('dmsg').textContent = MSG.netz; } };
-    D('nneu').onclick = () => { D('nf').hidden = !D('nf').hidden; D('nn').focus(); };
     D('nf').onsubmit = async e => {
       e.preventDefault(); const n = D('nn').value.trim(); if (!/^[A-Za-z0-9ÄÖÜäöüß_-]{3,16}$/.test(n)) { D('nmsg').textContent = MSG.nick; return; }
       D('nmsg').textContent = 'Einen Moment …';
@@ -188,7 +188,6 @@
         const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); D('datm').textContent = 'Deine Daten wurden heruntergeladen.';
       } catch (e) { D('datm').textContent = MSG.netz; }
     };
-    D('pwneu').onclick = () => { D('pwf').hidden = !D('pwf').hidden; D('pa').focus(); };
     D('pwf').onsubmit = async e => { e.preventDefault(); D('pmsg').textContent = 'Einen Moment …'; try { const d = await rpc('passwort', { ...T(), p_alt: D('pa').value, p_neu: D('pn').value }); D('pmsg').textContent = d.fehler ? (d.fehler === 'falsch' ? 'Das bisherige Passwort stimmt nicht.' : MSG[d.fehler]) : 'Passwort geändert. Andere Geräte wurden abgemeldet.'; if (!d.fehler) D('pa').value = D('pn').value = ''; } catch (x) { D('pmsg').textContent = MSG.netz; } };
     if (sess) return;
     const GK = 'kronfeste_gast', GS = 'kronfeste1_*gast';
