@@ -36,15 +36,15 @@ var RB={t:'<path d="M20 6h8v8l8 14a9 9 0 0 1-8 14H20a9 9 0 0 1-8-14l8-14Z" fill=
   c:'<path d="M6 22Q6 10 24 10T42 22Z" fill="#b5692e"/><path d="M6 22h36v19H6Z" fill="#8a4a1d"/><path d="M6 20h36v5H6ZM11 11h4v30h-4ZM33 11h4v30h-4Z" fill="#ffc23d"/><circle cx="24" cy="26" r="5" fill="#3a1626"/>'};
 var BILDER={},bildVon=(k,f)=>BILDER[k]=BILDER[k]||f();
 function zellBild(a,v,p0,c){return a==='g'?bildVon('g'+T.th+(v>p0*6?1:(c*7+v)%3===0?3:0),()=>art(T.th).f[v>p0*6?1:(c*7+v)%3===0?3:0].toDataURL()):'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">'+RB[a]+'</svg>')}
-function turmStart(tag){
+function turmStart(tag,nr=S.tu){
   frisch();
-  const t=tag?TAG.turm:turmBauen(S.tu);audio();shut();
-  T={...t,tag,th:tag?new Date(TAG.tag).getDate()%8:(S.tu-1)%8,weg:[],par:null,fertig:false};$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
+  const t=tag?TAG.turm:turmBauen(nr);audio();shut();
+  T={...t,tag,nr,th:tag?new Date(TAG.tag).getDate()%8:(nr-1)%8,weg:[],par:null,fertig:false};$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
 }
 function turmStand(){let p=T.p,k=0;for(const c of T.weg){p=wirkung(T.r[c],p,k);if(T.r[c][0]==='k')k++;if(T.r[c][0]==='c')k--}return{p,k}}
 function turmZeichnen(){
   const {p,k}=turmStand(),da=new Set(T.weg),n=T.r.length,hier=T.weg[T.weg.length-1],box=$('raeume');
-  $('tuti').textContent=T.tag?'Turm des Tages':'Heldenturm '+S.tu;$('tuin').textContent=T.weg.length+(T.weg.length===1?' Zug':' Züge')+(k?', '+k+' Schlüssel':'');$('tkraft').textContent=num(p);$('tzur').disabled=$('tneu').disabled=!T.weg.length||T.fertig;
+  $('tuti').textContent=T.tag?'Turm des Tages':'Heldenturm '+T.nr;$('tuin').textContent=T.weg.length+(T.weg.length===1?' Zug':' Züge')+(k?', '+k+' Schlüssel':'');$('tkraft').textContent=num(p);$('tzur').disabled=$('tneu').disabled=!T.weg.length||T.fertig;
   box.textContent='';box.style.gridTemplateRows=`1.25fr repeat(${T.h},1fr)`;
   const knopf=(bild,text,cls,name,f)=>{const b=document.createElement('button');b.className='raum '+cls;b.setAttribute('aria-label',name);if(bild){const m=new Image();m.src=bild;m.alt='';b.append(m)}if(text){const t=document.createElement('b');t.textContent=text;b.append(t)}b.onclick=f;box.append(b);return b},setz=(b,z,s)=>{b.style.gridRow=z;b.style.gridColumn=s;return b};
   const oben=T.weg.some(c=>c>=n-3);setz(knopf(T.fertig?FACE(S.hero):bildVon('b'+T.th,()=>art(T.th).b[0].toDataURL()),T.fertig?'':num(T.boss),'boss'+(oben?'':' zu')+(p>T.boss?' gut':' stark'),'Boss mit Kraft '+T.boss,()=>turmTipp('B')),'1','1 / 4');
@@ -101,9 +101,24 @@ function turmEnde(p){
     card('Tagesturm geschafft',kurz+(erst?' Belohnung: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}],['Nochmal versuchen',nochmal],['Rangliste',()=>{zu();shut();KF.board('turm')}],['Zur Burg',zu,M]]);sternGross();
     const tx=$('tx').textContent;KF.turm(T.weg,TAG.tag).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});return;
   }
-  const alt=S.tb,g=st>alt?Math.round((50+14*S.L)*((alt?0:1)+.25*(st-alt))):0;if(st>alt){S.gold+=g;S.tz+=st-alt;S.tb=st;if(!alt)S.hx[S.hero]=(S.hx[S.hero]||0)+5+Math.round(S.L/2);save()}
+  if(T.nr<S.tu)return turmNachholen(st,kurz,sterne,zu,nochmal);
+  turmMerken(S.tu,Math.max(st,S.tb));const alt=S.tb,g=st>alt?Math.round((50+14*S.L)*((alt?0:1)+.25*(st-alt))):0;if(st>alt){S.gold+=g;S.tz+=st-alt;S.tb=st;if(!alt)S.hx[S.hero]=(S.hx[S.hero]||0)+5+Math.round(S.L/2);save()}
   const weiter=()=>{S.tu++;S.tb=0;save();turmStart(false)};
   card('Turm '+S.tu+' erobert',kurz+(g?' Beute: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}]].concat(st<3?[['Nochmal für 3 Sterne',nochmal]]:[],[['Nächster Turm',weiter,M],['Zur Burg',zu]]));sternGross();
+}
+/* ---------- Alle Türme ---------- S.ti hat je Turm eine Ziffer: Sterne oder 0 für unbekannt. Früher zählte nur die Summe S.tz */
+var turmFehlt=()=>Math.max(0,3*(S.tu-1)-(S.tz-S.tb)),turmSterne=nr=>turmFehlt()?+(S.ti[nr-1]||0):3;
+function turmMerken(nr,st){if(nr>3000)return;const a=S.ti.padEnd(nr,'0');S.ti=a.slice(0,nr-1)+Math.max(st,+a[nr-1])+a.slice(nr)}
+function turmNachholen(st,kurz,sterne,zu,nochmal){
+  const nr=T.nr,f=turmFehlt(),alt=turmSterne(nr)||Math.max(1,3-f),neu=Math.min(f,Math.max(0,st-alt)),g=Math.round((50+14*S.L)*.25*neu);turmMerken(nr,st);if(neu){S.tz+=neu;S.gold+=g}save();
+  card('Turm '+nr+' geschafft',kurz+(neu?' '+(neu===1?'Ein neuer Stern':neu+' neue Sterne')+', dazu '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}]].concat(st<3?[['Nochmal für 3 Sterne',nochmal]]:[],[['Alle Türme',()=>{zu();alleTuerme(Math.floor((S.tu-1-nr)/20))},M],['Zur Burg',zu]]));sternGross();
+}
+function alleTuerme(blatt){
+  const n=S.tu-1,B=Math.max(1,Math.ceil(n/20)),f=turmFehlt(),b=clamp(blatt||0,0,B-1),bis=n-b*20,von=Math.max(1,bis-19);
+  card('Alle Türme',f?'Dir '+(f===1?'fehlt noch 1 Stern':'fehlen noch '+num(f)+' Sterne')+'. Tipp auf einen Turm und hol sie nach. Bei ? kennt das Spiel deine Sterne noch nicht.':'Alle '+num(n*3)+' Sterne geholt. Der Turmwächter verneigt sich.',[['Zurück',()=>turmMenue(),M]]);
+  const g=document.createElement('div'),z=document.createElement('div'),s=document.createElement('span'),k=(t,x,name)=>{const e=document.createElement('button');e.textContent=t;e.disabled=x<0||x>=B;e.setAttribute('aria-label',name);e.onclick=()=>alleTuerme(x);return e};g.className='tgitter';z.className='tblatt';
+  for(let i=bis;i>=von;i--){const st=turmSterne(i),e=document.createElement('button'),m=document.createElement('small');e.textContent=i;m.textContent=st?'★★★'.slice(0,st)+'☆☆☆'.slice(st):'?';e.append(m);if(st===3)e.className='voll';e.setAttribute('aria-label','Turm '+i+', '+(st?st+' Sterne':'Sterne unbekannt'));e.onclick=()=>turmStart(false,i);g.append(e)}
+  s.textContent='Turm '+bis+' bis '+von;z.append(k('‹',b-1,'Neuere Türme'),s,k('›',b+1,'Ältere Türme'));if(B>1)$('acts').prepend(g,z);else $('acts').prepend(g);
 }
 /* ---------- Heldenturm und Arena ---------- */
 var TB={burg:10,kas:10,schm:10,sch:10,mine:1,held:10},TR=['wind','eil','nebel','zwil','wind+eil','nebel+eil','zwil+wind','nebel+zwil','wind+nebel','zwil+eil'];
@@ -119,6 +134,7 @@ async function turmMenue(){
   const zeig=(sub,off,sieger)=>card('Heldenturm','Räume leeren bringt Kraft. Schlag den Boss ganz oben in möglichst wenigen Zügen.'+(sieger?' Gestern vorn: '+sieger+'.':''),[
     ['Turm '+S.tu,()=>{turmStart(false);turmErklaeren()},{main:1,sub:'Dein nächster Turm'}],
     ['Turm des Tages',()=>{turmStart(true);turmErklaeren()},{off,sub}],
+    ...(S.tu>1?[['Alle Türme',()=>alleTuerme(),{sub:turmFehlt()?num(turmFehlt())+(turmFehlt()===1?' Stern fehlt':' Sterne fehlen')+' dir noch':'Alle Sterne geholt'}]]:[]),
     ['Rangliste',()=>{shut();KF.board('turm')},{half:1}],['Schließen',shut,{half:1}]]);
   zeig('Wird geladen …',true);const d=await still(()=>KF.tagHolen());if(!offen('Heldenturm'))return;
   if(!d||!d.turm)return zeig('Dafür brauchst du eine Verbindung zum Server',true);

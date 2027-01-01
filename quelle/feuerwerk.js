@@ -1,5 +1,5 @@
 /* ---------- Silvesterfeuerwerk ---------- läuft jedes Jahr vom 31. Dezember bis zum 2. Jänner, nach der Uhr des Geräts */
-var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t<=2},fest=()=>S.fw&&festzeit();
+var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t<=2},fest=()=>S.fw&&festzeit()&&(!S.tn||sonne().h<-4);
 var FF=['#ff5a6e','#ffc23d','#6ff5d2','#7db8ff','#d58bff','#ff9a3c','#ffffff'],fz=(a,b)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x)};
 /* Alles ergibt sich aus der Zeit t, es muss nichts gespeichert werden. n Raketen gleichzeitig, r0 Größe */
 function feuerwerk(q,t,w,h,n,r0,kraft,y0=.16){
@@ -29,20 +29,21 @@ function neujahr(){
   card('Prosit Neujahr '+j+'!','Ein gutes neues Jahr, viel Glück und starke Mauern. Schön, dass du die Kronfeste verteidigst.',[['Danke, gleichfalls',shut,M]]);return true;
 }
 /* Drache mit Schleppbanner. Er fliegt vor der Burg vorbei, damit der ganze Text lesbar ist */
-var BANNER=null,FLUG0=0;
+var BANNER=null,FLUG0=0,DRACHE=null;
 if(document.fonts)document.fonts.load('38px "Lilita One"').then(()=>{BANNER=null},()=>{});
 function bannerBild(){return BANNER=BANNER||mk(480,76,q=>{
   pa(q,'M6 8H474L452 38L474 68H6Z','#fff4e0');pa(q,'M6 8H474L467 17H6ZM6 59H467L474 68H6Z','#a32a4c');
   q.font='38px "Lilita One",Nunito,sans-serif';q.textAlign='center';q.textBaseline='middle';q.fillStyle='#3a1626';q.fillText('Frohes Neues Jahr!',230,40);
 })}
 function drache(now){
-  const e=$('flug'),d=Math.min(devicePixelRatio||1,2),w=innerWidth,h=96,B=240,L=B+34+62;
+  const e=$('flug'),d=Math.min(devicePixelRatio||1,2),w=innerWidth,h=96,F=fest(),B=F?240:0,L=B+34+62;
   if(e.width!==Math.round(w*d)||e.height!==h*d){e.width=Math.round(w*d);e.height=h*d}
   const q=e.getContext('2d');q.setTransform(d,0,0,d,0,0);q.clearRect(0,0,w,h);
-  if(!FLUG0||now-FLUG0<0)FLUG0=now-1;const dauer=(w+L)/62,t=(now-FLUG0)%(dauer+9);if(t>dauer)return;
-  const x=t*62,wo=(p)=>48+Math.sin(now*1.3)*4+Math.sin(p*.035-now*4.2)*3.2,y=wo(0),b=bannerBild(),x0=x-62-26-B;
+  if(!FLUG0||now-FLUG0<0)FLUG0=now-1;const dauer=(w+L)/62,t=(now-FLUG0)%(dauer+(F?9:24));DRACHE=null;if(t>dauer)return;
+  const x=t*62,wo=(p)=>48+Math.sin(now*1.3)*4+Math.sin(p*.035-now*4.2)*3.2,y=wo(0),b=F&&bannerBild(),x0=x-62-26-B;
+  {const k=e.getBoundingClientRect();DRACHE=[x-26,k.top+y-6]}
   for(let i=0;i<B;i+=3)q.drawImage(b,i*2,0,6,76,B+x0-B+i,wo(B-i+40)-19,3.4,38);
-  q.strokeStyle='#fff4e0';q.lineWidth=1.3;q.beginPath();q.moveTo(x0+B-11,wo(50)-1);q.lineTo(x-46,y+10);q.stroke();
+  if(F){q.strokeStyle='#fff4e0';q.lineWidth=1.3;q.beginPath();q.moveTo(x0+B-11,wo(50)-1);q.lineTo(x-46,y+10);q.stroke()}
   /* Der Drache schaut nach rechts, Ursprung ist die Körpermitte */
   const f=Math.sin(now*5.2),fl=(px,a,b)=>{const t=-4-27*f,m=-7-21*(f*.75+.25);pa(q,`M${px} -5L${px-5} ${m}L${px-31} ${t}Q${px-25} ${t*.55} ${px-25} ${t*.4+1}Q${px-17} ${t*.35} ${px-15} ${t*.18+3}Q${px-9} ${t*.12+1} ${px-7} 3Z`,a);pa(q,`M${px} -5L${px-5} ${m}L${px-31} ${t}M${px-5} ${m}L${px-25} ${t*.4+1}M${px-5} ${m}L${px-15} ${t*.18+3}`,null,b,1.8)};
   q.save();q.translate(x-30,y-3-f*2);q.rotate(-.04+f*.03);q.lineJoin=q.lineCap='round';
@@ -61,5 +62,5 @@ var FWC=null;
 function hubFeuer(now){
   const e=$('fwk');if($('hub').hidden||document.hidden||!$('board').hidden||!$('turm').hidden||!$('duelle').hidden)return;
   const w=innerWidth,h=innerHeight;if(!FWC||e.width!==w||e.height!==h){e.width=w;e.height=h;FWC=e.getContext('2d')}
-  FWC.clearRect(0,0,w,h);feuerwerk(FWC,now,w,h*.42,7,Math.min(w,h)*.21,1);knall(now);drache(now);
+  if(fest()){FWC.clearRect(0,0,w,h);feuerwerk(FWC,now,w,h*.42,7,Math.min(w,h)*.21,1);knall(now)}drache(now);
 }
