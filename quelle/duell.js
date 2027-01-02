@@ -60,9 +60,9 @@ async function duelleZeigen(){
     k.textContent=p.n+' mit '+HERO[p.hero].n+', '+(x.offen?'läuft noch '+tageBis(x.bis):'beendet');h.textContent=x.selbst?'Dein Duell':x.nick+' gegen dich';s.append(k,h);
     if(x.selbst){z(x.wert?'Deine Zeit: '+x.wert+' s':'Du hast noch keine Zeit vorgelegt.');for(const f of x.freunde)z((f.nick||'Gast '+f.nr)+': '+f.wert+' s, '+(f.vorn?'hat dich geschlagen':'du liegst vorn'),f.vorn?'':'vorn');if(x.wert&&!x.freunde.length)z(x.offen?'Noch hat kein Freund gespielt.':'Es hat niemand gespielt.')}
     else{z(x.nick+': '+x.wert+' s');z(x.mein?'Du: '+x.mein+' s, '+(x.vorn?'du liegst vorn':x.nick+' liegt vorn'):'Du hast noch nicht gespielt.',x.vorn?'vorn':'')}
-    if(x.offen){if(x.selbst&&x.wert)b('Link teilen',()=>duellTeilen(x).then(()=>{}),1);if(x.selbst?!x.freunde.length&&x.versuche<3:x.versuche<3)b(x.selbst&&x.wert?'Zeit verbessern':'Spielen',()=>{duelleWeg();duellZeigen(x.code)})}
     /* Revanche: neues Duell mit derselben Regel, den Link schickt man dem Freund wieder selbst */
-    if(x.selbst?x.freunde.some(f=>f.vorn):x.mein&&!x.vorn&&(!x.offen||x.versuche>2))b('Revanche',()=>{duelleWeg();duellAnlegen(x.ks.join('+'))});
+    const rv=x.selbst?x.freunde.some(f=>f.vorn):x.mein&&!x.vorn&&(!x.offen||x.versuche>2);if(rv)b('Revanche',()=>{duelleWeg();duellAnlegen(x.ks.join('+'))},1);
+    if(x.offen){if(x.selbst&&x.wert)b('Link teilen',()=>duellTeilen(x).then(()=>{}),!rv);if(x.selbst?!x.freunde.length&&x.versuche<3:x.versuche<3)b(x.selbst&&x.wert?'Zeit verbessern':'Spielen',()=>{duelleWeg();duellZeigen(x.code)})}
     L.append(s);
   }
 }

@@ -4,7 +4,7 @@ Alle Skripte landen in index.html. So ist jede ausgelieferte Seite in sich volls
 auch wenn gerade eine neue Version veröffentlicht wird."""
 import base64, hashlib, html, pathlib, re
 Q, P = pathlib.Path(__file__).parent / 'quelle', pathlib.Path(__file__).parent / 'public'
-GROSS = {'index.html': 20000, 'spiel.js': 80000, 'himmel.js': 6000, 'online.js': 8000, 'turm.js': 4000, 'duell.js': 4000, 'erfolge.js': 4000, 'verlauf.js': 4000, 'verwaltung.js': 8000}
+GROSS = {'index.html': 20000, 'spiel.js': 80000, 'himmel.js': 6000, 'klang.js': 5000, 'online.js': 8000, 'turm.js': 4000, 'duell.js': 4000, 'erfolge.js': 4000, 'verlauf.js': 4000, 'verwaltung.js': 8000}
 for n, g in GROSS.items():  # Nie eine leere oder abgeschnittene Datei ausliefern
     assert (Q / n).stat().st_size >= g, f'{n} ist viel zu klein, Abbruch'
 seite, hashes = (Q / 'index.html').read_text('utf-8'), []

@@ -1,5 +1,5 @@
 /* ---------- Silvesterfeuerwerk ---------- läuft jedes Jahr am 31. Dezember und 1. Jänner, nach der Uhr des Geräts */
-var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t===1},fest=()=>S.fw&&festzeit()&&(!S.tn||sonne().h<-4);
+var festzeit=()=>{const d=new Date(),m=d.getMonth(),t=d.getDate();return m===11&&t===31||m===0&&t===1},fest=()=>S.fw&&festzeit()&&(S.tn===true?sonne().h<-4:!!S.tn);
 var FF=['#ff5a6e','#ffc23d','#6ff5d2','#7db8ff','#d58bff','#ff9a3c','#ffffff'],fz=(a,b)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x)};
 /* Alles ergibt sich aus der Zeit t, es muss nichts gespeichert werden. n Raketen gleichzeitig, r0 Größe */
 function feuerwerk(q,t,w,h,n,r0,kraft,y0=.16){
@@ -44,9 +44,12 @@ function drache(now){
   {const k=e.getBoundingClientRect();DRACHE=[x-26,k.top+y-6]}
   for(let i=0;i<B;i+=3)q.drawImage(b,i*2,0,6,76,B+x0-B+i,wo(B-i+40)-19,3.4,38);
   if(F){q.strokeStyle='#fff4e0';q.lineWidth=1.3;q.beginPath();q.moveTo(x0+B-11,wo(50)-1);q.lineTo(x-46,y+10);q.stroke()}
-  /* Der Drache schaut nach rechts, Ursprung ist die Körpermitte */
-  const f=Math.sin(now*5.2),fl=(px,a,b)=>{const t=-4-27*f,m=-7-21*(f*.75+.25);pa(q,`M${px} -5L${px-5} ${m}L${px-31} ${t}Q${px-25} ${t*.55} ${px-25} ${t*.4+1}Q${px-17} ${t*.35} ${px-15} ${t*.18+3}Q${px-9} ${t*.12+1} ${px-7} 3Z`,a);pa(q,`M${px} -5L${px-5} ${m}L${px-31} ${t}M${px-5} ${m}L${px-25} ${t*.4+1}M${px-5} ${m}L${px-15} ${t*.18+3}`,null,b,1.8)};
-  q.save();q.translate(x-30,y-3-f*2);q.rotate(-.04+f*.03);q.lineJoin=q.lineCap='round';
+  drachenForm(q,x-30,y-3,Math.sin(now*5.2),t,now);
+}
+/* Der Drache schaut nach rechts, Ursprung ist die Körpermitte */
+function drachenForm(q,x,y,f,t,now){
+  const fl=(px,a,b)=>{const t=-4-27*f,m=-7-21*(f*.75+.25);pa(q,`M${px} -5L${px-5} ${m}L${px-31} ${t}Q${px-25} ${t*.55} ${px-25} ${t*.4+1}Q${px-17} ${t*.35} ${px-15} ${t*.18+3}Q${px-9} ${t*.12+1} ${px-7} 3Z`,a);pa(q,`M${px} -5L${px-5} ${m}L${px-31} ${t}M${px-5} ${m}L${px-25} ${t*.4+1}M${px-5} ${m}L${px-15} ${t*.18+3}`,null,b,1.8)};
+  q.save();q.translate(x,y-f*2);q.rotate(-.04+f*.03);q.lineJoin=q.lineCap='round';
   fl(9,'#8a4f1e','#5a3010');
   pa(q,'M-20 1Q-34 8 -42 2Q-46 -2 -50 0',null,'#2f8f5a',5);pa(q,'M-49 -6L-59 1L-48 5Q-51 0 -49 -6Z','#ffc23d');
   pa(q,'M-24 0Q-16 -11 2 -10Q14 -9 20 -16Q24 -21 30 -20L33 -12Q27 -10 24 -3Q18 9 2 10Q-16 11 -24 0Z','#46b374');pa(q,'M-22 3Q-4 6 10 1Q20 -3 25 -10L28 -10Q26 -6 24 -3Q18 9 2 10Q-14 11 -22 3Z','#f0dc9a');
@@ -64,3 +67,6 @@ function hubFeuer(now){
   const w=innerWidth,h=innerHeight;if(!FWC||e.width!==w||e.height!==h){e.width=w;e.height=h;FWC=e.getContext('2d')}
   if(fest()){FWC.clearRect(0,0,w,h);feuerwerk(FWC,now,w,h*.42,7,Math.min(w,h)*.21,1);knall(now)}drache(now);
 }
+/* Wer weniger Bewegung möchte, findet ihn ruhig auf dem Heldenturm */
+var SITZT='';
+function drachenSitz(){SITZT=SITZT||mk(420,180,q=>{q.scale(3,3);drachenForm(q,62,42,.55,0,0)}).toDataURL();return`<g data-e="drache"><rect x="0" y="48" width="92" height="46" fill="#0000"/><image href="${SITZT}" x="5" y="57" width="86.800" height="37.200"/></g>`}

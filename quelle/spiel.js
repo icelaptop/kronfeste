@@ -5,7 +5,7 @@ var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCa
 var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,tn:true,ti:'',ei:{d:'',k:[]},auto:false,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',er:{},know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
-  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.tn=o.tn!==false;r.ti=/^[0-3]{0,3000}$/.test(o.ti)?o.ti:'';const ei=o.ei&&typeof o.ei==='object'?o.ei:{};r.ei={d:/^\d{4}-\d\d-\d\d$/.test(ei.d)?ei.d:'',k:Array.isArray(ei.k)?['drache','mond','sonne','katze'].filter(x=>ei.k.includes(x)):[]};r.auto=o.auto===true;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.er={};for(const k in o.er&&typeof o.er==='object'?o.er:{})if(EINFO[k])r.er[k]=1;r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.tn=o.tn==='n'?'n':o.tn!==false;r.ti=/^[0-3]{0,3000}$/.test(o.ti)?o.ti:'';const ei=o.ei&&typeof o.ei==='object'?o.ei:{};r.ei={d:/^\d{4}-\d\d-\d\d$/.test(ei.d)?ei.d:'',k:Array.isArray(ei.k)?['drache','mond','sonne','katze'].filter(x=>ei.k.includes(x)):[]};r.auto=o.auto===true;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.er={};for(const k in o.er&&typeof o.er==='object'?o.er:{})if(EINFO[k])r.er[k]=1;r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
   r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2,3].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
   r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
   r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
@@ -141,7 +141,7 @@ function einschlag(g,m,d,rx,rz,gross){
 }
 function kill(g,e){g.kills++;fx(g,{k:'p',x:e.x,z:e.z,big:e.k,life:.45})}
 function skill(g){
-  if(g.cool>0||g.over)return;g.cool=g.cdm;g.sk++;g.hs=1;const h=g.hero;snd('skill');
+  if(g.cool>0||g.over)return;g.cool=g.cdm;g.sk++;g.hs=1;const h=g.hero;klang(['runa','falk','isa','orik'][h]);
   if(h===0){const d=power(g)*g.hp;for(const e of g.en)if(e.z<75){e.hp-=d*.8;if(e.hp<=0)kill(g,e)}g.en=g.en.filter(e=>e.hp>0);for(const o of g.boss)o.hp-=d*2.5;
     for(let i=0;i<26;i++)fx(g,{k:'f',x:R(-.5,.5),z:R(6,75),life:R(.4,1)});g.shake=1}
   if(h===1)g.storm=Math.min(12,5*g.hp);
@@ -558,8 +558,8 @@ function plant(q,x,y,r,a,b,i){
   if(TH===2&&i%2){q.strokeStyle=b;q.lineWidth=Math.max(1,r*.09);for(let j=-2;j<3;j++){q.beginPath();q.moveTo(x+j*r*.26,y-r*.8);q.lineTo(x+j*r*.28,y-r*.1);q.stroke()}}
 }
 function paint(q){
-  const V=WELT[TH],F=fest(),H1=himmel(),N=F?1:H1.nacht;
-  let g=q.createLinearGradient(0,0,0,hy*1.3);g.addColorStop(0,misch(V.s[0],'#0b1030',N*.96));g.addColorStop(1,misch(V.s[1],'#3b427f',N*.9));q.fillStyle=g;q.fillRect(0,0,W,H);if(N>.4)for(let i=0;i<40;i++)el(q,(i*97)%101/101*W,(i*53)%47/47*hy,.7+i%3*.4,.7+i%3*.4,'#ffffffb0');
+  const F=fest(),B=weltFarben(),N=B.N,V={...WELT[TH],m:B.m,g:B.g,sun:B.sun};
+  let g=q.createLinearGradient(0,0,0,hy*1.3);g.addColorStop(0,B.s[0]);g.addColorStop(1,B.s[1]);q.fillStyle=g;q.fillRect(0,0,W,H);if(N>.4)for(let i=0;i<40;i++)el(q,(i*97)%101/101*W,(i*53)%47/47*hy,.7+i%3*.4,.7+i%3*.4,'#ffffffb0');
   if(N<.6)el(q,W*.3,hy*.8,30,30,V.sun);else if(!F)pa(q,`M${W*.3+6} ${hy*.5-20}a21 21 0 1 0 13 32a17 17 0 1 1 -13 -32Z`,'#fff3c4');
   pa(q,`M0 ${hy*1.3}V${hy*.7}L${W*.13} ${hy*.45}L${W*.27} ${hy*.95}L${W*.42} ${hy*.6}L${W*.6} ${hy*1.05}L${W*.8} ${hy*.4}L${W} ${hy*.8}V${hy*1.3}Z`,V.m[0]);
   if(TH===1)for(const [x,y] of [[.13,.45],[.42,.6],[.8,.4]])poly(q,[[W*x-W*.05,hy*(y+.16)],[W*x,hy*y],[W*x+W*.055,hy*(y+.17)],[W*x+W*.015,hy*(y+.12)]],'#fff');
@@ -739,9 +739,9 @@ function scene(){
 /* ---------- Ablauf ---------- */
 var mode='hub',prev=0,acc=0,endT=0,hudT='';
 function card(t,x,acts,pic){
-  $('pic').hidden=!pic;if(pic)$('pic').src=pic;
+  document.querySelectorAll('body>.schweb').forEach(e=>e.remove());$('pic').hidden=!pic;$('pic').dataset.ziel='';if(pic)$('pic').src=pic;
   $('ti').textContent=t;$('tx').textContent=x;$('acts').textContent='';
-  acts.forEach(([l,f,o={}],i)=>{if(o.kopf){const h=document.createElement('h3');h.textContent=l;$('acts').append(h);return}const b=document.createElement('button');b.id='act'+i;if(o.img){const m=new Image();m.src=o.img;m.alt='';b.append(m);const s=document.createElement('span');s.textContent=l;b.append(s)}else b.textContent=l;if(o.sub){const m=document.createElement('small');m.textContent=o.sub;b.append(m)}if(o.fort){const m=document.createElement('em'),u=document.createElement('u'),q=document.createElement('b');m.className='fort';u.style.width=clamp(o.fort[0]*100,0,100)+'%';q.textContent=o.fort[1];m.append(u,q);b.append(m)}if(o.main)b.className='main';if(o.on)b.className='on';if(o.half)b.classList.add('half');if(o.an!=null){b.className='schalter';b.setAttribute('role','switch');b.setAttribute('aria-checked',o.an);b.append(document.createElement('i'))}if(o.img)b.classList.add('img');if(o.bar!=null)b.style.background=`linear-gradient(90deg,#e9b860 ${o.bar*100}%,#f3d9b1 0)`,b.style.opacity=1;b.disabled=!!o.off;if(/^[★☆]/.test(l))b.className='star';b.onclick=f;$('acts').append(b)});
+  acts.forEach(([l,f,o={}],i)=>{if(o.kopf){const h=document.createElement('h3');h.textContent=l;$('acts').append(h);return}if(o.wahl){const d=document.createElement('div'),h=document.createElement('b'),m=document.createElement('small'),w=document.createElement('div');d.className='wahl';d.setAttribute('role','group');d.setAttribute('aria-label',l);h.textContent=l;m.textContent=o.sub;for(const [n,v] of o.wahl){const k=document.createElement('button');k.textContent=n;k.setAttribute('aria-pressed',v===o.wert);k.onclick=()=>o.los(v);w.append(k)}d.append(h,m,w);$('acts').append(d);return}const b=document.createElement('button');b.id='act'+i;if(o.img){const m=new Image();m.src=o.img;m.alt='';b.append(m);const s=document.createElement('span');s.textContent=l;b.append(s)}else b.textContent=l;if(o.sub){const m=document.createElement('small');m.textContent=o.sub;b.append(m)}if(o.fort){const m=document.createElement('em'),u=document.createElement('u'),q=document.createElement('b');m.className='fort';u.style.width=clamp(o.fort[0]*100,0,100)+'%';q.textContent=o.fort[1];m.append(u,q);b.append(m)}if(o.main)b.className='main';if(o.on)b.className='on';if(o.half)b.classList.add('half');if(o.an!=null){b.className='schalter';b.setAttribute('role','switch');b.setAttribute('aria-checked',o.an);b.append(document.createElement('i'))}if(o.img)b.classList.add('img');if(o.bar!=null)b.style.background=`linear-gradient(90deg,#e9b860 ${o.bar*100}%,#f3d9b1 0)`,b.style.opacity=1;b.disabled=!!o.off;if(/^[★☆]/.test(l))b.className='star';b.onclick=f;$('acts').append(b)});
   $('veil').hidden=false;$('card').scrollTop=0;
 }
 var shut=()=>{$('veil').hidden=true},M={main:1};
@@ -790,7 +790,7 @@ function build(k){
   A.push([cap?'Zuerst die Burg ausbauen':S.gold<c?'Noch '+num(c-S.gold)+' Gold nötig':'Ausbauen für '+num(c)+' Gold',()=>{if(cap)return build('burg');if(buy(k)){audio();snd('build');if(!(S.tip&1)||HINW===1){S.tip|=1;save();hinweis(2)}scene();build(k)}},{main:!leer,off:!cap&&S.gold<c,sub:cap?'Mehr erlaubt deine Burg noch nicht':S.gold<c?'Mine und Sterne: etwa '+(mine<60?mine+(mine===1?' Minute':' Minuten'):dauer(mine*60)):''}]);
   if(k==='held')HERO.forEach((h,i)=>{const lock=S.b.burg<h.b;const x=S.hx[i]||0,v=hlv(i),lo=20*v*(v-1);A.push([h.n+' Stufe '+v+(S.hero===i?' (aktiv)':''),()=>{S.hero=i;save();build(k)},{on:S.hero===i,off:lock,img:FACE(i),sub:lock?'Ab Burg Stufe '+h.b:heldText(i),fort:lock?null:[(x-lo)/(40*v),num(x-lo)+' von '+num(40*v)+' bis Stufe '+(v+1)]}])});
   A.push(['Schließen',shut]);
-  card(b.n+' Stufe '+l,b.d(l,cap?0:l+1)+'.'+(leer?' '+HERO[S.hero].n+' bringt das nichts mehr, '+(S.hero===1?'sein Pfeilsturm':'ihr Frosthauch')+' dauert schon so lange wie möglich.':''),A);
+  card(b.n+' Stufe '+l,b.d(l,cap?0:l+1)+'.'+(leer?' '+HERO[S.hero].n+' bringt das nichts mehr, '+(S.hero===1?'sein Pfeilsturm':'ihr Frosthauch')+' dauert schon so lange wie möglich.':''),A,k==='sch'?zielBild(l):null);if(k==='sch')$('pic').dataset.ziel='1';
 }
 var FC=[],FACE=i=>FC[i]=FC[i]||face(i);
 function tasks(){
@@ -852,7 +852,7 @@ function reward(g){
   return Math.round((g.loot*.7+g.t*.6)*m);
 }
 /* ---------- Einstellungen, Einführung, Teilen ---------- */
-function schalter(f,k){const K=t=>k?[[t,null,{kopf:1}]]:[];return K('Ton').concat([['Musik',()=>{S.mus=!S.mus;audio();save();icons();f()},{an:S.mus}],['Geräusche',()=>{S.snd=!S.snd;audio();save();icons();f()},{an:S.snd,sub:'Schüsse, Treffer'+(festzeit()?', Knallen':'')}]],K('Bild').concat([['Tag und Nacht',()=>{S.tn=!S.tn;save();size();if(!G)scene();f()},{an:S.tn,sub:'Himmel wie gerade in Wien'}]],festzeit()?[['Feuerwerk',()=>{S.fw=!S.fw;save();size();if(!G)scene();f()},{an:S.fw,sub:'Sobald es dunkel ist'}]]:[]))}
+function schalter(f,k){const K=t=>k?[[t,null,{kopf:1}]]:[];return K('Ton').concat([['Musik',()=>{S.mus=!S.mus;audio();save();icons();f()},{an:S.mus}],['Geräusche',()=>{S.snd=!S.snd;audio();save();icons();f()},{an:S.snd,sub:'Schüsse, Treffer, Gebäude'+(festzeit()?', Knallen':'')}]],K('Bild').concat([['Tag und Nacht',null,{wahl:[['Automatisch',true],['Tag',false],['Nacht','n']],wert:S.tn,sub:S.tn===true?'Himmel wie gerade bei dir':S.tn?'Immer Nacht, mit Mond und Fackeln':'Immer Tag, mit Sonne',los:v=>{S.tn=v;save();size();if(!G)scene();f();leisteBald()}}]],festzeit()?[['Feuerwerk',()=>{S.fw=!S.fw;save();size();if(!G)scene();f()},{an:S.fw,sub:'Sobald es dunkel ist'}]]:[]))}
 /* Impressum und Datenschutz ohne Seitenwechsel, damit es auch ohne Netz klappt */
 function rechtZeigen(e){if(e&&e.preventDefault)e.preventDefault();$('recht').hidden=false;$('recht').scrollTop=0}
 function optionen(){card('Einstellungen',$('ver').textContent,schalter(optionen,1).concat([['Mehr',null,{kopf:1}],['Was ist neu?',()=>{shut();verlaufZeigen()}],['Einführung wiederholen',nochmalLernen],['Feedback senden',KF.melden],['Impressum und Datenschutz',rechtZeigen],['Schließen',shut,M]]))}
@@ -904,7 +904,7 @@ function finish(){
     S.st[g.L]=m1;S.gold+=bonus;S.day.p.stars=(S.day.p.stars||0)+ns;S.L=Math.max(S.L,g.L+1);S.fail=0;save();
     uhr();const bo=c-g.loot-60-18*g.L;
     card(re?a+' verteidigt':a+' erobert','Du bekommst '+num(c+bonus)+' Gold'+(re?'. Beim Wiederholen ist die Beute kleiner':', davon '+num(g.loot)+' Beute, '+num(60+18*g.L)+' für die Eroberung, '+num(bonus)+(ns===1?' für den Stern':' für '+ns+' Sterne')+(bo>0?' und '+num(bo)+' Bonus der Goldmine':''))+'. Größter Trupp: '+num(g.peak)+'.'+(rank()!==old?' Du bist jetzt '+rank()+'!':'')+up,
-      STAR.map(([b,n])=>[(mk1&b?'★ ':'☆ ')+n+(b===4&&!(mk1&4)?' ('+g.hits+')':b===2&&!(mk1&2)?' ('+zehntel(g.t,true)+')':''),()=>{},{off:1}]).concat([['Zur Burg',hub,M],re?['Zur Landkarte',()=>{heim();map()}]:['Weiter nach '+area(S.L),()=>start('level')]].slice(0,tippOffen()?1:2)),rank()!==old?portrait(stufe()):null);
+      STAR.map(([b,n])=>[(mk1&b?'★ ':'☆ ')+n+(b===4&&!(mk1&4)?' ('+g.hits+')':b===2&&!(mk1&2)?' ('+zehntel(g.t,true)+')':''),()=>{},{off:1}]).concat([['Zur Burg',hub,M],re?['Zur Landkarte',()=>{heim();map()}]:['Weiter nach '+area(S.L),()=>start('level')]].slice(0,tippOffen()?1:2)),rank()!==old?portrait(stufe()):null);sternKlang(bits(mk1),rank()!==old);
   }else if(g.mode==='level'){
     S.fail++;save();const o=g.boss.find(o=>o.fin),h=helfer();
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+(h?' Am meisten hilft dir jetzt '+{kas:'die Kaserne',schm:'die Schmiede',sch:'der Schießstand',burg:'eine größere Burg'}[h]+'.':S.L>1?' Mehr Gold bekommst du auch, wenn du ein erobertes Gebiet wiederholst.':'')+up,h?[[BLD[h].n+' ausbauen',()=>{heim();build(h)},M],['Nochmal angreifen',again],['Zur Burg',hub]]:[['Zur Burg',hub,M],['Nochmal angreifen',again]]);
@@ -964,7 +964,7 @@ cv.addEventListener('pointermove',e=>{if(drag&&drag.id===e.pointerId&&mode==='pl
 for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&drag.id===e.pointerId)drag=null});
 cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pageshow',e=>{if(e.persisted)VERL=true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
-$('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
+$('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)klang(g.dataset.k||g.dataset.t);if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
 function extra(t){if(t==='arena')return arena();if(S.L<6)return card('Heldenturm','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);turmMenue()}
 $('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('rlink').onclick=rechtZeigen;$('rzu').onclick=()=>{$('recht').hidden=true};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
@@ -974,7 +974,7 @@ function leiste(){
   LEIQ=0;let r=[242,143,107];
   for(const e of document.elementsFromPoint(innerWidth/2,1).reverse()){
     if(e===document.body||e===document.documentElement||e.id==='leiste')continue;
-    const s=getComputedStyle(e),f=e.tagName==='CANVAS'?misch(WELT[TH].s[0],'#0b1030',(fest()?1:himmel().nacht)*.96):(s.backgroundImage.startsWith('linear')&&s.backgroundImage.match(/rgba?\([^)]*\)|#\w{6}/)||[s.backgroundColor])[0];
+    const s=getComputedStyle(e),f=e.tagName==='CANVAS'?weltFarben().s[0]:(s.backgroundImage.startsWith('linear')&&s.backgroundImage.match(/rgba?\([^)]*\)|#\w{6}/)||[s.backgroundColor])[0];
     const m=f[0]==='#'?[1,3,5].map(i=>parseInt(f.slice(i,i+2),16)):f.match(/[\d.]+/g).map(Number),a=m.length>3?m[3]:1;if(a)r=r.map((v,i)=>Math.round(v+(m[i]-v)*a));
   }
   const t='#'+r.map(v=>v.toString(16).padStart(2,'0')).join('');if(t===LEI)return;LEI=t;document.documentElement.style.background=document.body.style.background=t;$('farbe').content=t;
