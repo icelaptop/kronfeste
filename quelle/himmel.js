@@ -67,8 +67,10 @@ var EIZ={};
 function geheim(k,n,x,y,text){
   const z=EIZ[k]=EIZ[k]&&Date.now()-EIZ[k][1]<2500?[EIZ[k][0]+1,Date.now()]:[1,Date.now()];if(z[0]<n){snd('pop');return schweb(x,y,'')}
   EIZ[k]=null;klang(k);const h=wienHeute();if(S.ei.d!==h)S.ei={d:h,k:[]};if(S.ei.k.includes(k))return schweb(x,y,'Morgen wieder');
-  const g=30+6*S.L;S.ei.k.push(k);S.gold+=g;save();schweb(x,y,text+' +'+num(g)+' Gold');$('gold').textContent=S.gold<1e6?num(S.gold):(Math.floor(S.gold/1e4)/100).toLocaleString('de-DE')+' Mio.';
+  const g=30+6*S.L;S.ei.k.push(k);S.gold+=g;save();schweb(x,y,text+' +'+num(g)+' Gold');neuesEi(k,x,y+34);$('gold').textContent=S.gold<1e6?num(S.gold):(Math.floor(S.gold/1e4)/100).toLocaleString('de-DE')+' Mio.';
 }
+/* Nur der erste Fund zählt für den Zähler im Profil */
+function neuesEi(k,x,y,vorn){if(S.eg.includes(k))return;S.eg.push(k);save();setTimeout(()=>schweb(x,y,'Neues Easter Egg entdeckt!',vorn),900)}
 function schweb(x,y,t,vorn){
   const e=document.createElement('div');e.className=t?'schweb':'schweb klein';e.textContent=t||'✦';e.style.top=Math.max(y,70)+'px';if(vorn){e.style.position='fixed';e.style.zIndex=99}(vorn?document.body:$('hub')).append(e);const b=e.offsetWidth/2+8;e.style.left=clamp(x,b,Math.max(b,innerWidth-b))+'px';setTimeout(()=>e.remove(),t?2200:600);
   if(t.includes('+'))for(let i=0;i<14;i++){const m=document.createElement('i');m.className='muenze';m.style.cssText=`left:${x}px;top:${y}px;--x:${Math.round(R(-90,90))}px;--y:${Math.round(R(90,230))}px;animation-delay:${(i*.03).toFixed(2)}s`;$('hub').append(m);setTimeout(()=>m.remove(),1600)}
@@ -79,7 +81,7 @@ function zielBild(l,pfeil){const x=l>1?2:-30;return'data:image/svg+xml,'+encodeU
 function zielTippen(e){
   if($('pic').dataset.ziel!=='1')return;const n=Date.now(),l=S.b.sch;ZIEL=n-ZIEL[1]<2500?[ZIEL[0]+1,n]:[1,n];
   if(ZIEL[0]<3){snd('pop');return schweb(e.clientX,e.clientY,'',1)}
-  ZIEL=[0,0];klang('bull');$('pic').src=zielBild(l,1);const r=$('pic').getBoundingClientRect();schweb(r.left+r.width/2,r.top-4,'Bullseye!',1);
+  ZIEL=[0,0];klang('bull');$('pic').src=zielBild(l,1);const r=$('pic').getBoundingClientRect();schweb(r.left+r.width/2,r.top-4,'Bullseye!',1);neuesEi('bull',r.left+r.width/2,r.top+30,1);
 }
 var KATH=()=>58*(1+Math.min(S.b.mine-1,9)*.025);
 var amDrachen=e=>DRACHE&&Math.hypot(e.clientX-DRACHE[0],e.clientY-DRACHE[1])<46;

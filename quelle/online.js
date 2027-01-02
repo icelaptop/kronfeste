@@ -36,7 +36,7 @@
       async set(v) { await KF.nachtragen(); const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.nachricht) KF.nachricht = d.nachricht; if (d.fehler) throw d; return d; }
     },
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
-    tagHolen: () => rpc('tag', T()),
+    tagHolen: () => rpc('tag', T()), turmVersuch: d => rpc('turmversuch', { ...T(), p_tag: d }), aushang: () => rpc('aushang', {}), dank: () => rpc('dank', {}),
     tagStart: () => rpc('start', { ...T(), p_art: 'tag' }),
     duell: (was, b) => rpc('duell' + was, { p_token: sess && sess.token || null, p_gast: KF.nick ? null : duellGast(), ...b }),
     duellNeu: r => rpc('duell', { ...T(), p_regel: r }), duelle: g => rpc('duelle', { ...T(), p_gesehen: g }),
@@ -48,9 +48,9 @@
     erfolge: () => rpc('erfolge', T()), lieblinge: k => rpc('lieblinge', { ...T(), p_ks: k }),
     pruefungHolen: () => rpc('pruefung', T()),
     pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
-    async turm(weg, tag) {
+    async turm(weg, ts) {
       if (!KF.nick) return 'Für die Rangliste brauchst du ein Konto.';
-      try { const d = await rpc('turm', { ...T(), p_tag: tag, p_zuege: weg }); return d.fehler ? d.fehler === 'vorbei' ? 'Inzwischen gibt es einen neuen Tagesturm, dieser zählt nicht mehr.' : 'Die Lösung wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; } catch (e) { return 'Keine Verbindung, das Ergebnis wurde nicht übertragen.'; }
+      try { weg = weg.slice(); const v = ts.v, s = Math.ceil(ts.s); await Promise.race([ts.k, new Promise(r => setTimeout(r, 4000))]); const d = await rpc('turm', { ...T(), p_tag: ts.d, p_zuege: weg, p_versuche: Math.max(v, 1), p_sek: s }); return d.fehler ? d.fehler === 'vorbei' ? 'Inzwischen gibt es einen neuen Tagesturm, dieser zählt nicht mehr.' : 'Die Lösung wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; } catch (e) { return 'Keine Verbindung, das Ergebnis wurde nicht übertragen.'; }
     },
     /* Jede Schlacht beim Server an- und abmelden. Was ohne Verbindung nicht klappt, wird vor dem nächsten Speichern nachgereicht */
     offen: (() => { try { const q = JSON.parse(localStorage.getItem('kronfeste_offen_' + sess.nick.toLowerCase())); return Array.isArray(q) ? q.slice(0, 25) : []; } catch (e) { return []; } })(),
@@ -105,9 +105,10 @@
       const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
       D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
+      D('peier').textContent = S.eg.length ? 'Gefundene Easter Eggs: ' + S.eg.length : 'Noch kein Easter Egg gefunden. Schau dich in deiner Burg um!';
       D('profil').hidden = false;
     },
-    melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Zeitpunkt, Spielversion, Gebiet, was du gerade gespielt hast, Browser, Betriebssystem, Bildschirmgröße und technische Fehler des Spiels' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
+    melden() { D('meld').hidden = false; D('mdank').checked = false; D('mdankl').hidden = !KF.nick; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = D('mdank').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Zeitpunkt, Spielversion, Gebiet, was du gerade gespielt hast, Browser, Betriebssystem, Bildschirmgröße und technische Fehler des Spiels' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
     lage() { return ['v' + KF_VERSION, 'Gebiet ' + S.L, G ? (G.mode === 'level' ? 'Angriff ' + G.L : 'Belagerung') + ' ' + Math.floor(G.t) + ' s' : 'Burg', innerWidth + 'x' + innerHeight, navigator.userAgent.slice(0, 200)].concat(FEHLER).join(' | ').slice(0, 800); },
     async board(art) {
       const TABS = { gesamt: 'tg', woche: 'tw', pruefung: 'tp', turm: 'tt', schlacht: 'ts' }, pr = art === 'pruefung', tages = pr || art === 'turm' || art === 'schlacht'; D('pspiel').hidden = !pr; for (const k in TABS) D(TABS[k]).className = k === art ? 'main' : ''; KF.tab = art;
@@ -116,12 +117,12 @@
       try {
         const A = await rpc('rangliste', { ...T(), p_art: art }); let L = A.liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
         for (const p of L) {
-          const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
-          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (p.krone) { const c = document.createElement('i'); c.className = 'krone'; c.title = 'Sieger der letzten Wochenprüfung'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', c.title); k.append(c); } if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); } else td.textContent = v; tr.append(td); }
+          const tr = document.createElement('tr'); tr.className = (p.ich ? 'ich' : '') + (p.platz < 4 ? ' p' + p.platz : '');
+          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (p.krone) { const c = document.createElement('i'); c.className = 'krone'; c.title = 'Sieger der letzten Wochenprüfung'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', c.title); k.append(c); } if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); if (art === 'turm') { const m = document.createElement('small'); m.textContent = p.versuche ? versuche(p.versuche) + (p.dauer ? ', ' + minuten(p.dauer) : '') : '–'; td.append(m); } } else td.textContent = v; tr.append(td); }
           D('rows').append(tr);
         }
         if (pr) { const w = wochenPlan(A.regel); D('bi').textContent = w.n + ' mit ' + HERO[w.hero].n + '. Gleiche Burg für alle, endet Sonntag um Mitternacht.' + (L.length ? '' : ' Noch niemand dabei. Hol dir den ersten Platz!'); return; }
-        D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Wenigste Züge zuerst. Bei Gleichstand zählt, wer früher fertig war.' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
+        D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Wenigste Züge zuerst, dann Kraft, Versuche und Spielzeit. Wer ganz gleichauf ist, teilt sich den Platz.' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
     },
     /* Spielerkarte: öffentliche Werte eines Spielers neben den eigenen, der bessere ist golden */
@@ -130,7 +131,7 @@
       try {
         const d = await rpc('karte', { p_nick: nick }); if (D('skname').textContent !== nick) return; if (d.fehler) { D('skrang').textContent = 'Dieser Spieler ist nicht mehr dabei.'; return; }
         const p = d.gebiete + d.sterne, n = stufe(p); D('skbild').src = portrait(n); D('skbild').alt = 'Porträt: ' + RANK[n][1]; D('skbild').style.visibility = ''; D('skrang').textContent = RANK[n][1] + ', ' + num(p) + ' Ruhm';
-        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1], ['Erfolge', d.erfolge, Object.keys(S.er).length]]);
+        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1], ['Erfolge', d.erfolge, Object.keys(S.er).length], ['Easter Eggs', d.eier || 0, S.eg.length]]);
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn' + (nick.length > 14 ? ' sehrlang' : nick.length > 11 ? ' lang' : '')], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
@@ -148,7 +149,7 @@
     D('mform').onsubmit = async e => {
       e.preventDefault(); const t = D('mtext').value.trim(); if (t.length < 10) { D('mmsg').textContent = 'Bitte schreib noch ein paar Worte mehr.'; return; }
       D('msend').disabled = true; D('mmsg').textContent = 'Wird gesendet …';
-      try { const d = await rpc('melden', { ...T(), p_text: t, p_info: KF.lage() }); if (d.fehler) D('mmsg').textContent = d.fehler === 'oft' ? 'Gerade sind schon viele Nachrichten eingegangen. Bitte später nochmal.' : 'Dein Text ist zu kurz oder zu lang.'; else { D('mmsg').textContent = 'Danke! Dein Feedback ist angekommen.'; D('mtext').value = ''; D('mtext').disabled = true; D('msend').hidden = true; } }
+      try { const d = await rpc('melden', { ...T(), p_text: t, p_info: KF.lage(), p_dank: !!KF.nick && D('mdank').checked }); if (d.fehler) D('mmsg').textContent = d.fehler === 'oft' ? 'Gerade sind schon viele Nachrichten eingegangen. Bitte später nochmal.' : 'Dein Text ist zu kurz oder zu lang.'; else { D('mmsg').textContent = 'Danke! Dein Feedback ist angekommen.'; D('mtext').value = ''; D('mtext').disabled = D('mdank').disabled = true; D('msend').hidden = true; } }
       catch (x) { D('mmsg').textContent = MSG.netz + ' Dein Text bleibt hier stehen.'; }
       D('msend').disabled = false;
     };

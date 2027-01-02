@@ -3289,3 +3289,289 @@ begin
   if zuviel > 0 or hneu is not null then return json_strip_nulls(json_build_object('ok',true,'zuviel',nullif(zuviel::bigint,0),'hx',hneu)); end if;
   return json_build_object('ok',true);
 end $function$;
+
+-- 1.22.1 Turm des Tages mit Versuchen und Spielzeit, geteilte Plaetze, Ankuendigungen, Dank im Changelog, Easter Eggs
+alter table kf.tageswertung add column if not exists beste int, add column if not exists dauer int;
+alter table kf.meldung add column if not exists dank boolean not null default false;
+create table if not exists kf.dank(version text not null, spieler bigint not null references kf.spieler on delete cascade, am timestamptz not null default now(), primary key(version,spieler));
+create index if not exists dank_spieler on kf.dank(spieler);
+create table if not exists kf.ankuendigung(id bigint generated always as identity primary key, titel text not null, text text not null, ab timestamptz, bis timestamptz,
+  wichtig boolean not null default false, entwurf boolean not null default true, erstellt timestamptz not null default now(), geaendert timestamptz not null default now());
+alter table kf.dank enable row level security; alter table kf.ankuendigung enable row level security;
+revoke all on kf.dank, kf.ankuendigung from public, anon, authenticated;
+-- Ein geteilter erster Platz zaehlt fuer alle, die ihn haben
+alter table kf.tagessieg drop constraint if exists tagessieg_pkey;
+create unique index if not exists tagessieg_einmal on kf.tagessieg(tag,art,spieler);
+
+-- Reihung eines Tages. Turm: Zuege, Kraft, Versuche, Spielzeit, bei voelligem Gleichstand geteilter Platz (neue Regel ab 3.1.2027)
+create or replace function kf.tagesrang(p_tag date, p_art text) returns table(spieler bigint, platz int) language sql stable set search_path='' as $$
+  select t.spieler, (rank() over(order by case when p_art='turm' then t.wert else -t.wert end, t.neben desc,
+      case when r.neu then coalesce(t.beste,9999) end, case when r.neu then coalesce(t.dauer,999999) end, case when not r.neu then t.am end, case when not r.neu then t.spieler end))::int
+    from kf.tageswertung t, (select p_art='turm' and p_tag > date '2027-01-02' neu) r where t.tag=p_tag and t.art=p_art and t.wert is not null $$;
+create or replace function kf.tagesplatz(i bigint, p_art text) returns integer language sql stable set search_path='' as $$
+  select platz from kf.tagesrang(kf.heute(),p_art) where spieler=i $$;
+create or replace function kf.tagessiege_abrechnen() returns void language sql set search_path='' as $$
+  insert into kf.tagessieg(tag,art,spieler) select x.tag, x.art, r.spieler
+    from (select t.tag, t.art from kf.tageswertung t where t.tag<kf.heute() and t.wert is not null and not exists(select 1 from kf.tagessieg y where y.tag=t.tag and y.art=t.art)
+      group by t.tag, t.art having count(*) >= 2) x, lateral kf.tagesrang(x.tag,x.art) r where r.platz=1 on conflict do nothing $$;
+revoke all on function kf.tagesrang(date,text) from public, anon, authenticated;
+
+-- Jeder Neubeginn im Turm des Tages zaehlt als Versuch, auch nach Neuladen oder auf einem anderen Geraet
+create or replace function public.kf_turmversuch(p_token text, p_tag date) returns json language plpgsql security definer set search_path='' as $$
+declare i bigint := kf.wer(p_token); n int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_tag is distinct from kf.heute() then return json_build_object('fehler','vorbei'); end if;
+  insert into kf.tageswertung as w(spieler,tag,art,versuche) values(i,p_tag,'turm',1)
+    on conflict(spieler,tag,art) do update set versuche=least(w.versuche+1,999) returning versuche into n;
+  return json_build_object('versuch',n);
+end $$;
+drop function if exists public.kf_turm(text,date,integer[]);
+CREATE OR REPLACE FUNCTION public.kf_turm(p_token text, p_tag date, p_zuege integer[], p_versuche integer DEFAULT NULL::integer, p_sek integer DEFAULT NULL::integer)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.wer(p_token); t jsonb; p bigint; da boolean[] := array_fill(false, array[18]); c int; a text; v int; schl int := 0; oben boolean := false; n int := coalesce(array_length(p_zuege,1),0); alt kf.tageswertung; vs int; dau int;
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  if p_tag is distinct from kf.heute() then return json_build_object('fehler','vorbei'); end if;
+  if n < 1 or n > 18 or array_ndims(p_zuege) <> 1 or array_lower(p_zuege,1) <> 1 then return json_build_object('fehler','zug'); end if;
+  t := kf.tagesturm(); p := (t->>'p')::int;
+  foreach c in array p_zuege loop
+    if c is null or c < 0 or c > 17 or da[c+1] then return json_build_object('fehler','zug'); end if;
+    if not (c < 3 or (c%3>0 and da[c]) or (c%3<2 and da[c+2]) or da[c-2] or (c < 15 and da[c+4])) then return json_build_object('fehler','zug'); end if;
+    a := t->'r'->c->>0; v := (t->'r'->c->>1)::int;
+    if a='g' then if p <= v then return json_build_object('fehler','zug'); end if; p := p+v;
+    elsif a='t' then p := p+v; elsif a='x' then p := p*2;
+    elsif a='f' then if p <= v then return json_build_object('fehler','zug'); end if; p := p-v;
+    elsif a='k' then schl := schl+1;
+    elsif a='c' then if schl < 1 then return json_build_object('fehler','zug'); end if; schl := schl-1; p := p+v; end if;
+    da[c+1] := true; oben := oben or c >= 15;
+  end loop;
+  if not oben or p <= (t->>'boss')::int then return json_build_object('fehler','zug'); end if;
+  -- Versuche zaehlt der Server mit. Die Spielzeit misst das Geraet, sie muss zur Zahl der Zuege passen
+  insert into kf.tageswertung(spieler,tag,art) values(i,kf.heute(),'turm') on conflict do nothing;
+  select * into alt from kf.tageswertung where spieler=i and tag=kf.heute() and art='turm' for update;
+  if p_versuche is not null then vs := greatest(1, alt.versuche, least(p_versuche,999)); end if;
+  if p_sek is not null then dau := greatest(ceil(n/5.0)::int, least(p_sek,86400)); end if;
+  update kf.tageswertung w set wert=n+1, neben=p, beste=vs, dauer=dau, versuche=greatest(w.versuche,coalesce(vs,0)), am=case when w.wert=n+1 and w.neben=p then w.am else now() end
+    where w.spieler=i and w.tag=kf.heute() and w.art='turm' and (w.wert is null or n+1 < w.wert or (n+1 = w.wert and p > w.neben)
+      or (n+1 = w.wert and p = w.neben and (coalesce(vs,9999),coalesce(dau,999999)) < (coalesce(w.beste,9999),coalesce(w.dauer,999999))));
+  return json_build_object('ok',true,'neu',found,'platz',kf.tagesplatz(i,'turm'));
+end $function$;
+CREATE OR REPLACE FUNCTION public.kf_tag(p_token text DEFAULT NULL::text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.wer(p_token);
+begin
+  return json_build_object('tag',kf.heute(),'turm',kf.tagesturm(),
+    'meine',(select json_object_agg(art, json_build_object('wert',wert,'neben',neben,'versuche',versuche,'beste',beste,'dauer',dauer)) from kf.tageswertung where spieler=i and tag=kf.heute()),
+    'gestern',(select json_object_agg(g.art, case when g.n > 3 then array_to_string(g.w[1:2],', ')||' und '||(g.n-2)||' weitere' when g.n > 1 then array_to_string(g.w[1:g.n-1],', ')||' und '||g.w[g.n] else g.w[1] end)
+      from (select a.art, count(*)::int n, array_agg(s.nick order by lower(s.nick)) w from unnest(array['turm','schlacht']) a(art), lateral kf.tagesrang(kf.heute()-1,a.art) r join kf.spieler s on s.id=r.spieler where r.platz=1 group by a.art) g));
+end $function$;
+CREATE OR REPLACE FUNCTION public.kf_rangliste(p_token text DEFAULT NULL::text, p_art text DEFAULT 'gesamt'::text)
+ RETURNS json
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.wer(p_token); mo date := kf.montag(now()); kr bigint := kf.wochensieger(kf.montag(now())-7);
+begin
+  if p_art = 'pruefung' then
+    return (with r as (select s.nick, s.gebiete, s.sterne, t.wert, t.neben, t.spieler=i is true ich, t.spieler=kr is true krone, row_number() over(order by t.wert desc, t.neben desc, t.am, t.spieler) platz
+        from kf.wochenpruefung t join kf.spieler s on s.id=t.spieler where t.montag=mo and t.wert is not null)
+      select json_build_object('regel',kf.wochenregel(mo),'liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'wert',wert,'neben',neben,'gebiete',gebiete,'sterne',sterne,'ich',ich,'krone',krone) order by platz),'[]'::json)) from r where platz<=100 or ich);
+  end if;
+  if p_art in ('turm','schlacht') then
+    return (with r as (select s.nick, s.gebiete, s.sterne, t.wert, t.neben, t.spieler=i is true ich, t.spieler=kr is true krone, case when p_art='turm' then t.beste end beste, case when p_art='turm' then t.dauer end dauer, q.platz
+        from kf.tagesrang(kf.heute(),p_art) q join kf.tageswertung t on t.spieler=q.spieler join kf.spieler s on s.id=t.spieler where t.tag=kf.heute() and t.art=p_art and t.wert is not null)
+      select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'wert',wert,'neben',neben,'versuche',beste,'dauer',dauer,'gebiete',gebiete,'sterne',sterne,'ich',ich,'krone',krone) order by platz, lower(nick)),'[]'::json)) from r where platz<=100 or ich);
+  end if;
+  return (with r as (
+    select id,nick,rekord,gebiete,sterne,row_number() over(order by rekord desc, rekord_am nulls last, gebiete desc, sterne desc, id) platz
+      from kf.spieler where p_art is distinct from 'woche' and (rekord>0 or gebiete>0)
+    union all
+    select s.id,s.nick,w.rekord,s.gebiete,s.sterne,row_number() over(order by w.rekord desc, w.am, s.id)
+      from kf.woche w join kf.spieler s on s.id=w.spieler where p_art='woche' and w.montag=kf.montag(now()))
+  select json_build_object('liste',coalesce(json_agg(json_build_object('platz',platz,'nick',nick,'rekord',rekord,'gebiete',gebiete,'sterne',sterne,'ich',id is not distinct from i,'krone',(kr is not null and id=kr)) order by platz),'[]'::json))
+  from r where platz<=100 or id is not distinct from i);
+end $function$;
+CREATE OR REPLACE FUNCTION public.kf_karte(p_nick text)
+ RETURNS json
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select coalesce((select json_build_object('nick',s.nick,'rekord',s.rekord,'gebiete',s.gebiete,'sterne',s.sterne,
+      'b',(select json_object_agg(k, kf.stufe(s.stand,k)) from unnest(array['burg','kas','schm','sch','mine','held']) k),
+      'siege',(select count(*) from kf.wochenpruefung w where w.spieler=s.id and w.montag<kf.montag(now()) and w.wert is not null and kf.wochensieger(w.montag)=s.id),
+      'duelle',coalesce(s.duellsiege,0),
+      'eier',(select count(*) from unnest(array['drache','mond','sonne','katze','bull']) k where jsonb_typeof(s.stand->'eg')='array' and s.stand->'eg' ? k),
+      'turm',coalesce(s.turmzahl,0),'tage',(select count(*) from kf.tagessieg t where t.spieler=s.id),'erfolge',(select count(*) from kf.erfolg e where e.spieler=s.id),
+      'abzeichen',(select coalesce(json_agg(z.k),'[]'::json) from (select e.k from kf.erfolg e left join kf.statistik q on q.spieler=e.spieler where e.spieler=s.id and (coalesce(q.lieblinge,'{}'::text[])='{}'::text[] or e.k=any(q.lieblinge)) order by e.am desc, (select l.nr from kf.erfolgsliste() l where l.k=e.k) desc limit 3) z),
+      'held',coalesce((select (h.nr-1)::int from jsonb_array_elements_text(case when jsonb_typeof(s.stand->'hx')='array' then s.stand->'hx' else '[]'::jsonb end) with ordinality h(x,nr)
+        where h.x ~ '^[0-9]{1,8}$' and h.x::int > 0 and h.nr <= 4 order by h.x::int desc, h.nr limit 1),-1))
+    from kf.spieler s where lower(s.nick)=lower(p_nick) and (s.rekord>0 or s.gebiete>0)), json_build_object('fehler','unbekannt')) $function$;
+drop function if exists public.kf_melden(text,text,text);
+CREATE OR REPLACE FUNCTION public.kf_melden(p_token text, p_text text, p_info text, p_dank boolean DEFAULT false)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare t text;
+begin
+  if length(coalesce(p_text,'')) > 1000 or length(coalesce(p_info,'')) > 800 then return json_build_object('fehler','text'); end if;
+  t := trim(regexp_replace(coalesce(p_text,''),'[\x01-\x09\x0b-\x1f\x7f]',' ','g'));
+  if length(t) < 10 then return json_build_object('fehler','text'); end if;
+  if kf.zu_oft('meldung',5) or (select count(*) from kf.meldung where am > now()-interval '1 day') >= 200
+     or (select count(*) from kf.meldung) >= 5000 then return json_build_object('fehler','oft'); end if;
+  perform kf.merken('meldung');
+  insert into kf.meldung(spieler,text,info,dank) values(kf.wer(p_token), t, regexp_replace(coalesce(p_info,''),'[\x01-\x1f\x7f]',' ','g'), coalesce(p_dank,false) and kf.wer(p_token) is not null);
+  return json_build_object('ok',true);
+end $function$;
+CREATE OR REPLACE FUNCTION public.kf_vwtun(p_token text, p_vw text, p_aktion text, p_ziel bigint, p_text text DEFAULT NULL::text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.verwalter_wer(p_token,p_vw); n text; d jsonb; e text := ''; t timestamptz; w kf.ankuendigung; z bigint;
+begin
+  if i is null then return json_build_object('fehler','abgelaufen'); end if;
+  if p_aktion = 'meldung' then
+    update kf.meldung set erledigt = not erledigt where id=p_ziel returning case when erledigt then 'erledigt' else 'wieder offen' end into e;
+    if not found then return json_build_object('fehler','unbekannt'); end if; n := 'Meldung '||p_ziel;
+  elsif p_aktion = 'ankuendigung' then
+    -- Zeiten gelten immer in Wiener Zeit. Ohne Beginn erscheint sie sofort, ohne Ende bleibt sie haengen
+    begin
+      d := p_text::jsonb; w.titel := trim(regexp_replace(coalesce(d->>'titel',''),'[\x01-\x1f\x7f]',' ','g')); w.text := trim(regexp_replace(coalesce(d->>'text',''),'[\x01-\x09\x0b-\x1f\x7f]',' ','g'));
+      w.ab := nullif(d->>'ab','')::timestamp at time zone 'Europe/Vienna'; w.bis := nullif(d->>'bis','')::timestamp at time zone 'Europe/Vienna';
+      w.wichtig := coalesce((d->>'wichtig')::boolean,false); w.entwurf := coalesce((d->>'entwurf')::boolean,true);
+    exception when others then return json_build_object('fehler','eingabe'); end;
+    if not w.entwurf then w.ab := coalesce(w.ab,now()); end if;
+    if length(w.titel) not between 3 and 80 or length(w.text) not between 10 and 1200 then return json_build_object('fehler','laenge'); end if;
+    if not isfinite(coalesce(w.ab,now())) or not isfinite(coalesce(w.bis,now())) or w.bis <= coalesce(w.ab,now()) or (not w.entwurf and w.bis <= now()) then return json_build_object('fehler','zeitraum'); end if;
+    if coalesce(p_ziel,0) = 0 then
+      if (select count(*) from kf.ankuendigung) >= 100 then return json_build_object('fehler','zuviele'); end if;
+      insert into kf.ankuendigung(titel,text,ab,bis,wichtig,entwurf) values(w.titel,w.text,w.ab,w.bis,w.wichtig,w.entwurf);
+    else
+      update kf.ankuendigung set titel=w.titel, text=w.text, ab=w.ab, bis=w.bis, wichtig=w.wichtig, entwurf=w.entwurf, geaendert=now() where id=p_ziel;
+      if not found then return json_build_object('fehler','unbekannt'); end if;
+    end if;
+    n := w.titel; e := case when w.entwurf then 'Entwurf' when w.ab > now() then 'geplant ab '||to_char(w.ab at time zone 'Europe/Vienna','DD.MM.YYYY HH24:MI') else 'online' end;
+  elsif p_aktion = 'ankweg' then
+    delete from kf.ankuendigung where id=p_ziel returning titel into n; if not found then return json_build_object('fehler','unbekannt'); end if; e := 'gelöscht';
+  elsif p_aktion = 'dank' then
+    -- Nur mit Einverstaendnis. Ohne Version wird der Dank wieder entfernt
+    select m.spieler, s.nick into z, n from kf.meldung m join kf.spieler s on s.id=m.spieler where m.id=p_ziel and m.dank;
+    if z is null then return json_build_object('fehler','unbekannt'); end if;
+    if coalesce(p_text,'') = '' then delete from kf.dank where spieler=z; e := 'entfernt';
+    elsif p_text !~ '^[0-9]{1,2}[.][0-9]{1,3}[.][0-9]{1,3}$' then return json_build_object('fehler','version');
+    else insert into kf.dank(version,spieler) values(p_text,z) on conflict do nothing; e := 'Version '||p_text; end if;
+  else
+    select nick into n from kf.spieler where id=p_ziel for update;
+    if n is null then return json_build_object('fehler','unbekannt'); end if;
+    if p_aktion = 'nachricht' then
+      e := left(trim(coalesce(p_text,'')),400); update kf.spieler set nachricht=nullif(e,'') where id=p_ziel;
+    elsif p_aktion = 'zurueck' then
+      begin t := p_text::timestamptz; if not isfinite(t) then return json_build_object('fehler','zeit'); end if; exception when others then return json_build_object('fehler','zeit'); end;
+      select daten into d from (select am,daten from kf.stundensicherung union all select am,daten from kf.sicherung) x where abs(extract(epoch from x.am-t)) < 1 limit 1;
+      if d is null then return json_build_object('fehler','zeit'); end if;
+      if not exists(select 1 from jsonb_array_elements(d->'spieler') x where (x->>'id')::bigint=p_ziel and jsonb_typeof(x->'stand')='object') then return json_build_object('fehler','fehlt'); end if;
+      perform kf.sichern_stunde(); perform kf.einspielen(d,n); e := to_char(t at time zone 'Europe/Vienna','DD.MM.YYYY HH24:MI');
+    elsif p_aktion = 'rekord' then
+      select rekord||' s' into e from kf.spieler where id=p_ziel;
+      delete from kf.erfolg where spieler=p_ziel and k ~ '^r[0-9]'; delete from kf.woche where spieler=p_ziel; delete from kf.wochenpruefung where spieler=p_ziel and montag >= kf.montag(now())-7; update kf.spieler set rekord=0, rekord_am=null, stand=case when stand is null then null else jsonb_set(stand,'{best}','0') end where id=p_ziel;
+    elsif p_aktion = 'markierung' then
+      select auffaellig into e from kf.spieler where id=p_ziel; update kf.spieler set auffaellig='' where id=p_ziel;
+    else return json_build_object('fehler','aktion'); end if;
+  end if;
+  insert into kf.vw_protokoll(wer,aktion,betrifft,einzelheit,ziel) select nick,p_aktion,n,coalesce(e,''),case when p_aktion='dank' then z when p_aktion not in ('meldung','ankuendigung','ankweg') then p_ziel end from kf.spieler where id=i;
+  return json_build_object('ok',true);
+end $function$;
+CREATE OR REPLACE FUNCTION public.kf_vwdaten(p_token text, p_vw text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if kf.verwalter_wer(p_token,p_vw) is null then return json_build_object('fehler','abgelaufen'); end if;
+  return json_build_object('jetzt',now(),
+    'spieler',(select coalesce(json_agg(json_build_object('id',id,'nick',nick,'gebiete',gebiete,'sterne',sterne,'rekord',rekord,'rekord_am',rekord_am,'gold',case when stand->>'gold' ~ '^[0-9]{1,10}$' then (stand->>'gold')::bigint else 0 end,
+      'burg',case when stand is null then null else (select json_object_agg(k,kf.stufe(stand,k)) from unnest(array['burg','kas','schm','sch','mine','held']) k) end,
+      'markiert',auffaellig,'nachricht',nachricht,'heute',case when geb_tag=kf.heute() then geb_heute else 0 end,'erstellt',erstellt,'zuletzt',zuletzt) order by zuletzt desc),'[]'::json) from (select * from kf.spieler order by zuletzt desc limit 500) s),
+    'anzahl',(select count(*) from kf.spieler),
+    'protokoll',(select coalesce(json_agg(json_build_object('nick',s.nick,'am',p.am,'art',p.art,'anzahl',p.anzahl,'betrag',p.betrag,'moeglich',p.moeglich,'gebiet',p.gebiet) order by p.am desc),'[]'::json) from (select * from kf.protokoll order by am desc limit 100) p join kf.spieler s on s.id=p.spieler),
+    'meldungen',(select coalesce(json_agg(json_build_object('id',m.id,'am',m.am,'nick',s.nick,'text',m.text,'info',m.info,'erledigt',m.erledigt,'dank',m.dank,'danke',(select string_agg(k.version,', ') from kf.dank k where m.dank and k.spieler=m.spieler)) order by m.erledigt, m.am desc),'[]'::json) from (select * from kf.meldung order by erledigt, am desc limit 100) m left join kf.spieler s on s.id=m.spieler),
+    'sicherungen',(select coalesce(json_agg(json_build_object('art',art,'am',am,'spieler',spieler) order by am desc),'[]'::json) from (select 'stunde' art, am, spieler from kf.stundensicherung union all select 'nacht', am, spieler from kf.sicherung) x),
+    'aushang',(select coalesce(json_agg(json_build_object('id',id,'titel',titel,'text',text,'wichtig',wichtig,'entwurf',entwurf,'ab',to_char(ab at time zone 'Europe/Vienna','YYYY-MM-DD"T"HH24:MI'),'bis',to_char(bis at time zone 'Europe/Vienna','YYYY-MM-DD"T"HH24:MI'),
+      'lage',case when entwurf then 'entwurf' when bis <= now() then 'vorbei' when ab > now() then 'geplant' else 'online' end) order by coalesce(ab,geaendert) desc, id desc),'[]'::json) from kf.ankuendigung),
+    'aussen',(select zuletzt from kf.zugang), 'faktor',(select v.geheim is not null from kf.verwalter v join kf.vw_sitzung s on s.spieler=v.spieler where s.hash=extensions.digest(p_vw,'sha256')), 'streng',(select ab from kf.schalter where name='schlachten'),
+    'groesse',pg_database_size(current_database()),
+    'verlauf',(select coalesce(json_agg(json_build_object('am',am,'wer',wer,'aktion',aktion,'betrifft',betrifft,'einzelheit',einzelheit) order by id desc),'[]'::json) from (select * from kf.vw_protokoll order by id desc limit 50) v));
+end $function$;
+CREATE OR REPLACE FUNCTION public.kf_daten(p_token text)
+ RETURNS json
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare i bigint := kf.wer(p_token);
+begin
+  if i is null then return json_build_object('fehler','sitzung'); end if;
+  return json_build_object('erstellt_am',now(),
+    'konto',(select to_jsonb(s)-'pw'-'code'-'stand' from kf.spieler s where id=i),
+    'spielstand',(select stand from kf.spieler where id=i),
+    'statistik',(select to_jsonb(q)-'spieler' from kf.statistik q where spieler=i),
+    'erfolge',(select coalesce(json_agg(json_build_object('erfolg',k,'am',am) order by am),'[]'::json) from kf.erfolg where spieler=i),
+    'wochenrekorde',(select coalesce(json_agg(to_jsonb(w)-'spieler' order by montag),'[]'::json) from kf.woche w where spieler=i),
+    'wochenpruefungen',(select coalesce(json_agg(to_jsonb(w)-'spieler' order by montag),'[]'::json) from kf.wochenpruefung w where spieler=i),
+    'tagesergebnisse',(select coalesce(json_agg(to_jsonb(t)-'spieler' order by tag,art),'[]'::json) from kf.tageswertung t where spieler=i),
+    'tagessiege',(select coalesce(json_agg(json_build_object('tag',tag,'art',art) order by tag),'[]'::json) from kf.tagessieg where spieler=i),
+    'duelle',(select coalesce(json_agg(json_build_object('code',d.code,'selbst_gestartet',d.spieler=i,'regel',d.ks,'erstellt',d.erstellt,'bis',d.bis,'wert',m.wert,'besiegt',m.neben,'versuche',m.versuche,'am',m.am) order by d.erstellt),'[]'::json) from kf.duellant m join kf.duell d on d.id=m.duell where m.spieler=i),
+    'fehlermeldungen',(select coalesce(json_agg(json_build_object('am',am,'text',text,'technik',info,'erledigt',erledigt,'nickname_im_changelog_erlaubt',dank) order by am),'[]'::json) from kf.meldung where spieler=i),
+    'dank_im_changelog',(select coalesce(json_agg(json_build_object('version',version,'am',am) order by am),'[]'::json) from kf.dank where spieler=i),
+    'schummelpruefung',(select coalesce(json_agg(to_jsonb(p)-'spieler'-'id' order by am),'[]'::json) from kf.protokoll p where spieler=i),
+    'eintraege_der_verwaltung',(select coalesce(json_agg(json_build_object('am',am,'aktion',aktion,'einzelheit',einzelheit) order by am),'[]'::json) from kf.vw_protokoll where ziel=i),
+    'laufende_schlacht',(select json_build_object('angriff',(select to_jsonb(a)-'spieler'-'id' from kf.angriff a where spieler=i),'belagerung',(select to_jsonb(l)-'spieler'-'id' from kf.lauf l where spieler=i))),
+    'nachgereichte_schlachten',(select coalesce(json_agg(to_jsonb(n)-'spieler' order by tag),'[]'::json) from kf.nachtrag n where spieler=i),
+    'fruehere_nicknames',(select coalesce(json_agg(json_build_object('nickname',nick,'reserviert_bis',bis)),'[]'::json) from kf.altname where spieler=i),
+    'anmeldungen_gueltig_bis',(select coalesce(json_agg(bis order by bis),'[]'::json) from kf.sitzung where spieler=i));
+end $function$;
+CREATE OR REPLACE FUNCTION kf.aufraeumen()
+ RETURNS void
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
+  delete from kf.versuch where zeit < now()-interval '1 hour';
+  delete from kf.sitzung where bis < now();
+  delete from kf.vw_sitzung where bis < now();
+  delete from kf.nachtrag where tag < kf.heute()-7;
+  delete from kf.meldung where am < now()-interval '6 months';
+  delete from kf.protokoll where zuletzt < now()-interval '30 days';
+  delete from kf.vw_protokoll where am < now()-interval '12 months';
+  delete from kf.dank where am < now()-interval '12 months';
+  delete from kf.ankuendigung where bis < now()-interval '12 months';
+  delete from kf.wochenpruefung w where montag < kf.montag(now())-56 and spieler is distinct from kf.wochensieger(w.montag);
+  select kf.duelle_abrechnen();
+  select kf.tagessiege_abrechnen();
+  delete from kf.geloescht where am < now()-interval '15 days';
+  delete from kf.altname where bis < now();
+  insert into kf.geloescht(id) select id from kf.spieler where zuletzt < now()-interval '24 months' on conflict do nothing;
+  delete from kf.spieler where zuletzt < now()-interval '24 months' $function$;
+-- Was gerade auf der Tafel haengt. Entwuerfe und geplante Ankuendigungen bleiben unsichtbar
+create or replace function public.kf_aushang() returns json language sql stable security definer set search_path='' as $$
+  select coalesce(json_agg(json_build_object('id',id,'titel',titel,'text',text,'wichtig',wichtig,'am',to_char(ab at time zone 'Europe/Vienna','FMDD.FMMM.YYYY')) order by ab desc, id desc),'[]'::json)
+    from (select * from kf.ankuendigung where not entwurf and ab <= now() and (bis is null or bis > now()) order by ab desc limit 20) a $$;
+create or replace function public.kf_dank() returns json language sql stable security definer set search_path='' as $$
+  select coalesce(json_object_agg(version,namen),'{}'::json) from (select d.version, json_agg(s.nick order by d.am, s.nick) namen from kf.dank d join kf.spieler s on s.id=d.spieler where d.am > now()-interval '12 months' group by d.version) x $$;
+revoke execute on function public.kf_turm(text,date,integer[],integer,integer), public.kf_turmversuch(text,date), public.kf_melden(text,text,text,boolean), public.kf_aushang(), public.kf_dank() from public;
+grant execute on function public.kf_turm(text,date,integer[],integer,integer), public.kf_turmversuch(text,date), public.kf_melden(text,text,text,boolean), public.kf_aushang(), public.kf_dank() to anon, authenticated;
+insert into kf.dank(version,spieler) select v, s.id from kf.spieler s, unnest(array['1.12.1','1.14.1','1.15.0']) v where lower(s.nick)='grizzly' on conflict do nothing;

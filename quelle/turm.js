@@ -39,8 +39,21 @@ function zellBild(a,v,p0,c){return a==='g'?bildVon('g'+T.th+(v>p0*6?1:(c*7+v)%3=
 function turmStart(tag,nr=S.tu){
   frisch();
   const t=tag?TAG.turm:turmBauen(nr);audio();shut();
-  T={...t,tag,nr,th:tag?new Date(TAG.tag).getDate()%8:(nr-1)%8,weg:[],par:null,fertig:false};$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
+  T={...t,tag,nr,th:tag?new Date(TAG.tag).getDate()%8:(nr-1)%8,weg:[],par:null,fertig:false};if(tag){T.ts=tagLesen();T.weg=T.ts.w.slice()}$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
 }
+/* Turm des Tages: Versuche und Spielzeit. Ein Neubeginn zählt, sobald wieder der erste Zug fällt. Neuladen setzt nichts zurück */
+var TSK=()=>'kronfeste_turm_'+(KF.nick?KF.nick.toLowerCase():'*gast'),minuten=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')+'\u00a0min',versuche=n=>n+(n===1?' Versuch':' Versuche');
+function tagLesen(){
+  let o;try{o=JSON.parse(localStorage.getItem(TSK()))}catch(e){}const t=TAG.turm,m=(TAG.meine||{}).turm||{},r={d:TAG.tag,v:0,s:0,w:[],k:Promise.resolve()};
+  if(o&&o.d===r.d){r.v=clamp(Math.floor(+o.v||0),0,999);r.s=clamp(+o.s||0,0,86400);let p=t.p,k=0;for(const c of Array.isArray(o.w)?o.w:[]){if(!t.r[c]||r.w.includes(c)||!(c<3||nachbarn(c,t.r.length).some(q=>r.w.includes(q)))||(p=wirkung(t.r[c],p,k))==null)break;k+=t.r[c][0]==='k'?1:t.r[c][0]==='c'?-1:0;r.w.push(c)}}
+  r.v=Math.max(r.v,m.versuche||0);return r;
+}
+function tagMerken(){if(!T||!T.tag)return;const s=T.ts;s.w=T.fertig?[]:T.weg.slice();try{localStorage.setItem(TSK(),JSON.stringify({d:s.d,v:s.v,s:Math.round(s.s*10)/10,w:s.w}))}catch(e){}}
+function tagVersuch(){const s=T.ts;s.v=Math.min(999,s.v+1);if(KF.nick)s.k=s.k.then(()=>still(()=>KF.turmVersuch(s.d))).then(d=>{if(d&&d.versuch>s.v)s.v=d.versuch})}
+/* Die Uhr läuft nur, solange der Turm offen und zu sehen ist */
+var TUHR=0;
+setInterval(()=>{const n=performance.now(),d=Math.min(1.5,(n-TUHR)/1000);TUHR=n;if(!T||!T.tag){$('tuz').textContent='';return}if(!T.fertig&&!document.hidden&&$('veil').hidden&&!$('turm').hidden){const a=Math.floor(T.ts.s/3);T.ts.s=Math.min(86400,T.ts.s+d);if(a!==Math.floor(T.ts.s/3))tagMerken()}$('tuz').textContent='Versuch '+Math.max(1,T.ts.v+(T.weg.length||T.fertig?0:1))+', '+minuten(T.ts.s)},250);
+addEventListener('pagehide',()=>tagMerken());
 function turmStand(){let p=T.p,k=0;for(const c of T.weg){p=wirkung(T.r[c],p,k);if(T.r[c][0]==='k')k++;if(T.r[c][0]==='c')k--}return{p,k}}
 function turmZeichnen(){
   const {p,k}=turmStand(),da=new Set(T.weg),n=T.r.length,hier=T.weg[T.weg.length-1],box=$('raeume');
@@ -85,12 +98,12 @@ async function turmZug(c){
   const weg=turmWeg(c);if(!weg)return ruettel(b,'Leere zuerst einen Raum direkt daneben');
   if(wirkung(T.r[c],p,k)==null)return ruettel(b,a==='c'?'Dafür brauchst du einen Schlüssel':a==='f'?'Diese Falle überlebst du noch nicht':'Zu stark! Du brauchst mehr als '+num(v));
   await laufen(weg);if(T!==t)return false;
-  T.weg.push(c);snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();return true;
+  T.weg.push(c);if(T.tag){if(T.weg.length===1)tagVersuch();tagMerken()}snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();return true;
 }
 async function turmBoss(){
   const t=T,{p}=turmStand(),b=$('raeume').firstChild,weg=turmWeg('B');
   if(!weg)return ruettel(b,'Kämpf dich erst bis ganz nach oben');if(p<=T.boss)return ruettel(b,'Zu stark! Du brauchst mehr als '+num(T.boss));
-  await laufen(weg);if(T!==t)return false;T.fertig=true;snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);setTimeout(()=>{if(T===t)turmEnde(p)},700);
+  await laufen(weg);if(T!==t)return false;T.fertig=true;tagMerken();snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);setTimeout(()=>{if(T===t)turmEnde(p)},700);
 }
 function sternGross(st){sternKlang(st);$('act0').style.cssText='text-align:center;font-size:36px;line-height:1;color:#d9921f;opacity:1;margin:0'}
 function turmEnde(p){
@@ -98,8 +111,8 @@ function turmEnde(p){
   const zu=()=>{T=null;$('turm').hidden=true;hub()},nochmal=()=>{shut();T.weg=[];T.fertig=false;turmZeichnen()};
   if(T.tag){
     const erst=S.td!==TAG.tag,g=100+20*S.L;if(erst){S.td=TAG.tag;S.gold+=g;S.hx[S.hero]=(S.hx[S.hero]||0)+10+S.L;save()}
-    card('Tagesturm geschafft',kurz+(erst?' Belohnung: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}],['Nochmal versuchen',nochmal],['Rangliste',()=>{zu();shut();KF.board('turm')}],['Zur Burg',zu,M]]);sternGross(st);
-    const tx=$('tx').textContent;KF.turm(T.weg,TAG.tag).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});return;
+    card('Tagesturm geschafft',kurz+' '+versuche(T.ts.v)+', '+minuten(T.ts.s)+'.'+(erst?' Belohnung: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}],['Nochmal versuchen',nochmal],['Rangliste',()=>{zu();shut();KF.board('turm')}],['Zur Burg',zu,M]]);sternGross(st);
+    const tx=$('tx').textContent;KF.turm(T.weg,T.ts).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});return;
   }
   if(T.nr<S.tu)return turmNachholen(st,kurz,sterne,zu,nochmal);
   turmMerken(S.tu,Math.max(st,S.tb));const alt=S.tb,g=st>alt?Math.round((50+14*S.L)*((alt?0:1)+.25*(st-alt))):0;if(st>alt){S.gold+=g;S.tz+=st-alt;S.tb=st;if(!alt)S.hx[S.hero]=(S.hx[S.hero]||0)+5+Math.round(S.L/2);save()}
@@ -122,7 +135,7 @@ function alleTuerme(blatt){
 }
 /* ---------- Heldenturm und Arena ---------- */
 var TB={burg:10,kas:10,schm:10,sch:10,mine:1,held:10},TR=['wind','eil','nebel','zwil','wind+eil','nebel+eil','zwil+wind','nebel+zwil','wind+nebel','zwil+eil'];
-function tagesPlan(tag){const n=Math.floor(Date.parse(tag+'T00:00:00Z')/864e5),ks=TR[n*7%10].split('+'),a=ks.map(k=>REGEL.find(r=>r.k===k));return{hero:n%4,th:n*3%8,ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length}}
+function tagesPlan(tag){const n=Math.floor(Date.parse(tag+'T00:00:00Z')/864e5),ks=TR[n*7%10].split('+'),a=ks.map(k=>REGEL.find(r=>r.k===k));return{los:tag>'2027-01-02'?'t'+tag:'',hero:n%4,th:n*3%8,ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length}}
 var wienHeute=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna'}).format(new Date()),tagNr=t=>Math.floor(Date.parse(t+'T00:00:00Z')/864e5),
   montagWien=()=>{const n=tagNr(wienHeute());return new Date((n-(n+3)%7)*864e5).toISOString().slice(0,10)},still=async f=>{try{const d=await f();return d&&!d.fehler?d:null}catch(e){return null}},offen=t=>$('ti').textContent===t&&!$('veil').hidden;
 /* Neu ist eine Wochenregel, die der Spieler noch nicht gesehen hat, und jedes Duellergebnis eines Freundes */
@@ -138,7 +151,7 @@ async function turmMenue(){
     ['Rangliste',()=>{shut();KF.board('turm')},{half:1}],['Schließen',shut,{half:1}]]);
   zeig('Wird geladen …',true);const d=await still(()=>KF.tagHolen());if(!offen('Heldenturm'))return;
   if(!d||!d.turm)return zeig('Dafür brauchst du eine Verbindung zum Server',true);
-  TAG=d;const m=(d.meine||{}).turm;zeig(m?'Dein Bestes: '+m.wert+' Züge, Kraft '+num(m.neben):'Für alle gleich, die wenigsten Züge gewinnen',false,(d.gestern||{}).turm);
+  TAG=d;const m=(d.meine||{}).turm;zeig(m&&m.wert?'Dein Bestes: '+m.wert+' Züge, Kraft '+num(m.neben)+(m.beste?', '+versuche(m.beste):''):'Für alle gleich, die wenigsten Züge gewinnen',false,(d.gestern||{}).turm);
 }
 async function arena(){
   card('Arena','Wird geladen …',[['Schließen',shut]]);const auf=S.L>5;
@@ -153,7 +166,7 @@ async function arena(){
   if(r)wocheGesehen(r.montag);
 }
 /* Wochenprüfung: gleiche Burg für alle, die Regel der Woche kommt vom Server */
-function wochenPlan(w){const a=w.ks.map(k=>REGEL.find(r=>r.k===k)).filter(Boolean);return{hero:w.held,th:w.th,ks:w.ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length,woche:w.montag}}
+function wochenPlan(w){const a=w.ks.map(k=>REGEL.find(r=>r.k===k)).filter(Boolean);return{los:w.montag>='2027-01-04'?'w'+w.montag:'',hero:w.held,th:w.th,ks:w.ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length,woche:w.montag}}
 async function pruefung(){
   card('Wochenprüfung','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.pruefungHolen()}catch(e){d=null}
   if($('ti').textContent!=='Wochenprüfung'||$('veil').hidden)return;

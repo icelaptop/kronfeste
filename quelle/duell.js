@@ -8,7 +8,7 @@ function duellGast(){let g='';try{g=localStorage.getItem('kronfeste_duellgast')|
 function alleZu(){for(const i of ['board','skarte','profil','verlauf','recht','duelle','erfolgseite','map','turm'])$(i).hidden=true;if(mode==='hub')$('hub').hidden=false;shut()}
 var DF={unbekannt:'Dieses Duell gibt es nicht. Prüf bitte den Link oder den Code.',vorbei:'Dieses Duell ist schon abgelaufen.',voll:'Bei diesem Duell sind schon 20 Freunde dabei.',versuche:'Du hast deine drei Versuche schon gespielt.',laeuft:'Ein Freund hat schon gespielt, deine Zeit steht jetzt fest.',offen:'Die erste Zeit steht noch nicht fest. Versuch es etwas später.',zuviele:'Du kannst höchstens zehn Duelle am Tag starten.',oft:'Gerade wird sehr viel gespielt. Bitte versuch es später.'},
   duellFehler=(d,t='Duell')=>card(t,d&&DF[d.fehler]||'Dafür brauchst du eine Verbindung zum Server.',[['Schließen',shut,M]]),
-  duellPlan=d=>({...wochenPlan({ks:d.ks,held:d.held,th:d.th}),woche:null,b:TB,duell:d.code,gegen:d.selbst?null:{nick:d.nick,wert:d.wert}}),
+  duellPlan=d=>({...wochenPlan({ks:d.ks,held:d.held,th:d.th}),woche:null,los:Date.parse(d.bis)>=Date.parse('2027-01-09T23:00:00Z')?'d'+d.code:'',b:TB,duell:d.code,gegen:d.selbst?null:{nick:d.nick,wert:d.wert}}),
   tageBis=b=>{const h=Math.max(1,Math.ceil((new Date(b)-Date.now())/36e5));return h>=48?Math.floor(h/24)+' Tage':h>24?'1 Tag':h===1?'1 Stunde':h+' Stunden'};
 /* Einladung ansehen, danach direkt losspielen */
 async function duellZeigen(code){

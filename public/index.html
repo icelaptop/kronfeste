@@ -9,7 +9,7 @@
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" id="farbe" content="#f28f6b">
 <style>@font-face{font-family:"Lilita One";src:url(schrift/lilita-one-latin-400-normal.woff2);font-display:swap}@font-face{font-family:Nunito;font-weight:600;src:url(schrift/nunito-latin-600-normal.woff2);font-display:swap}</style>
 <script>/* Bei jeder Veröffentlichung hochzählen. KF_MIN ist die älteste Fassung, mit der noch gespielt werden darf. */
-window.KF_VERSION = '1.22.0'; window.KF_MIN = '1.16.2';
+window.KF_VERSION = '1.22.1'; window.KF_MIN = '1.22.1';
 window.KF_CONFIG = {
   url: 'https://bvukkcvudxyvopogiydw.supabase.co',
   key: 'sb_publishable_NSvKjFyoOazhZSUIkkw7hw_OU9HfpEW',
@@ -86,7 +86,7 @@ window.KF_CONFIG = {
       async set(v) { await KF.nachtragen(); const d = await rpc('speichern', { ...T(), p_stand: v }); if (d.nachricht) KF.nachricht = d.nachricht; if (d.fehler) throw d; return d; }
     },
     nachricht: '', gelesen() { KF.nachricht = ''; rpc('gelesen', T()).catch(() => {}); },
-    tagHolen: () => rpc('tag', T()),
+    tagHolen: () => rpc('tag', T()), turmVersuch: d => rpc('turmversuch', { ...T(), p_tag: d }), aushang: () => rpc('aushang', {}), dank: () => rpc('dank', {}),
     tagStart: () => rpc('start', { ...T(), p_art: 'tag' }),
     duell: (was, b) => rpc('duell' + was, { p_token: sess && sess.token || null, p_gast: KF.nick ? null : duellGast(), ...b }),
     duellNeu: r => rpc('duell', { ...T(), p_regel: r }), duelle: g => rpc('duelle', { ...T(), p_gesehen: g }),
@@ -98,9 +98,9 @@ window.KF_CONFIG = {
     erfolge: () => rpc('erfolge', T()), lieblinge: k => rpc('lieblinge', { ...T(), p_ks: k }),
     pruefungHolen: () => rpc('pruefung', T()),
     pruefungStart: () => rpc('start', { ...T(), p_art: 'pruefung' }),
-    async turm(weg, tag) {
+    async turm(weg, ts) {
       if (!KF.nick) return 'Für die Rangliste brauchst du ein Konto.';
-      try { const d = await rpc('turm', { ...T(), p_tag: tag, p_zuege: weg }); return d.fehler ? d.fehler === 'vorbei' ? 'Inzwischen gibt es einen neuen Tagesturm, dieser zählt nicht mehr.' : 'Die Lösung wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; } catch (e) { return 'Keine Verbindung, das Ergebnis wurde nicht übertragen.'; }
+      try { weg = weg.slice(); const v = ts.v, s = Math.ceil(ts.s); await Promise.race([ts.k, new Promise(r => setTimeout(r, 4000))]); const d = await rpc('turm', { ...T(), p_tag: ts.d, p_zuege: weg, p_versuche: Math.max(v, 1), p_sek: s }); return d.fehler ? d.fehler === 'vorbei' ? 'Inzwischen gibt es einen neuen Tagesturm, dieser zählt nicht mehr.' : 'Die Lösung wurde nicht gewertet.' : (d.neu ? 'Damit bist du heute auf ' : 'Dein bestes Ergebnis bleibt auf ') + 'Platz ' + d.platz + '.'; } catch (e) { return 'Keine Verbindung, das Ergebnis wurde nicht übertragen.'; }
     },
     /* Jede Schlacht beim Server an- und abmelden. Was ohne Verbindung nicht klappt, wird vor dem nächsten Speichern nachgereicht */
     offen: (() => { try { const q = JSON.parse(localStorage.getItem('kronfeste_offen_' + sess.nick.toLowerCase())); return Array.isArray(q) ? q.slice(0, 25) : []; } catch (e) { return []; } })(),
@@ -155,9 +155,10 @@ window.KF_CONFIG = {
       const n = stufe(), p = ruhm(), a = RANK[n], b = RANK[n + 1]; D('pgross').src = portrait(n); D('pgross').alt = 'Porträt: ' + a[1]; D('prang').textContent = a[1];
       D('pbar').firstChild.style.width = (b ? (p - a[0]) / (b[0] - a[0]) * 100 : 100) + '%'; D('pweiter').textContent = b ? 'Noch ' + (b[0] - p) + ' Ruhm bis ' + b[1] + '. Jedes Gebiet und jeder Stern bringt 1 Ruhm.' : 'Höchster Rang erreicht. ' + p + ' Ruhm gesammelt.';
       D('konto').textContent = (S.L - 1) + (S.L === 2 ? ' Gebiet' : ' Gebiete') + ', ' + allStars() + ' Sterne' + (S.best ? ', Rekord ' + S.best + '\u00a0s' : '') + (KF.nick ? '' : '. Dein Spielstand liegt nur in diesem Browser.');
+      D('peier').textContent = S.eg.length ? 'Gefundene Easter Eggs: ' + S.eg.length : 'Noch kein Easter Egg gefunden. Schau dich in deiner Burg um!';
       D('profil').hidden = false;
     },
-    melden() { D('meld').hidden = false; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Zeitpunkt, Spielversion, Gebiet, was du gerade gespielt hast, Browser, Betriebssystem, Bildschirmgröße und technische Fehler des Spiels' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
+    melden() { D('meld').hidden = false; D('mdank').checked = false; D('mdankl').hidden = !KF.nick; D('mmsg').textContent = ''; D('msend').hidden = false; D('mtext').disabled = D('mdank').disabled = false; D('minfo').textContent = 'Mitgeschickt werden Zeitpunkt, Spielversion, Gebiet, was du gerade gespielt hast, Browser, Betriebssystem, Bildschirmgröße und technische Fehler des Spiels' + (KF.nick ? ' sowie dein Nickname' : '') + '. Bitte keine Passwörter hineinschreiben.'; D('mtext').focus(); },
     lage() { return ['v' + KF_VERSION, 'Gebiet ' + S.L, G ? (G.mode === 'level' ? 'Angriff ' + G.L : 'Belagerung') + ' ' + Math.floor(G.t) + ' s' : 'Burg', innerWidth + 'x' + innerHeight, navigator.userAgent.slice(0, 200)].concat(FEHLER).join(' | ').slice(0, 800); },
     async board(art) {
       const TABS = { gesamt: 'tg', woche: 'tw', pruefung: 'tp', turm: 'tt', schlacht: 'ts' }, pr = art === 'pruefung', tages = pr || art === 'turm' || art === 'schlacht'; D('pspiel').hidden = !pr; for (const k in TABS) D(TABS[k]).className = k === art ? 'main' : ''; KF.tab = art;
@@ -166,12 +167,12 @@ window.KF_CONFIG = {
       try {
         const A = await rpc('rangliste', { ...T(), p_art: art }); let L = A.liste; if (tages) L = L.filter(x => x.wert); if (KF.tab !== art) return; D('rows').textContent = '';
         for (const p of L) {
-          const tr = document.createElement('tr'); if (p.ich) tr.className = 'ich';
-          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (p.krone) { const c = document.createElement('i'); c.className = 'krone'; c.title = 'Sieger der letzten Wochenprüfung'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', c.title); k.append(c); } if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); } else td.textContent = v; tr.append(td); }
+          const tr = document.createElement('tr'); tr.className = (p.ich ? 'ich' : '') + (p.platz < 4 ? ' p' + p.platz : '');
+          for (const v of tages ? [p.platz, p.nick, art === 'turm' ? p.wert : p.wert + ' s', num(p.neben)] : [p.platz, p.nick, p.rekord ? p.rekord + ' s' : '–', p.gebiete, '★ ' + (p.sterne || 0)]) { const td = document.createElement('td'); if (v === p.nick) { const k = document.createElement('button'), t = document.createElement('span'); k.className = 'wer'; k.setAttribute('aria-label', 'Spielerkarte von ' + v); if (p.gebiete !== undefined) { const m = new Image(); m.src = portrait(stufe(p.gebiete + (p.sterne || 0))); m.alt = ''; k.append(m); } t.textContent = v; k.append(t); if (p.krone) { const c = document.createElement('i'); c.className = 'krone'; c.title = 'Sieger der letzten Wochenprüfung'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', c.title); k.append(c); } if (v.length > 11) td.className = 'lang'; k.onclick = () => KF.karte(v, p.ich); td.append(k); if (art === 'turm') { const m = document.createElement('small'); m.textContent = p.versuche ? versuche(p.versuche) + (p.dauer ? ', ' + minuten(p.dauer) : '') : '–'; td.append(m); } } else td.textContent = v; tr.append(td); }
           D('rows').append(tr);
         }
         if (pr) { const w = wochenPlan(A.regel); D('bi').textContent = w.n + ' mit ' + HERO[w.hero].n + '. Gleiche Burg für alle, endet Sonntag um Mitternacht.' + (L.length ? '' : ' Noch niemand dabei. Hol dir den ersten Platz!'); return; }
-        D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Wenigste Züge zuerst. Bei Gleichstand zählt, wer früher fertig war.' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
+        D('bi').textContent = tages ? (L.length ? (art === 'turm' ? 'Wenigste Züge zuerst, dann Kraft, Versuche und Spielzeit. Wer ganz gleichauf ist, teilt sich den Platz.' : 'Tagesschlacht, neu um Mitternacht') : 'Heute noch niemand. Hol dir den ersten Platz!') : L.length ? (art === 'woche' ? 'Bester Lauf dieser Woche, neu ab Montag' : 'Gereiht nach der Zeit in der Belagerung') : art === 'woche' ? 'Diese Woche noch niemand. Hol dir den ersten Platz!' : 'Noch niemand dabei. Hol dir den ersten Platz!';
       } catch (e) { D('bi').textContent = MSG.netz; }
     },
     /* Spielerkarte: öffentliche Werte eines Spielers neben den eigenen, der bessere ist golden */
@@ -180,7 +181,7 @@ window.KF_CONFIG = {
       try {
         const d = await rpc('karte', { p_nick: nick }); if (D('skname').textContent !== nick) return; if (d.fehler) { D('skrang').textContent = 'Dieser Spieler ist nicht mehr dabei.'; return; }
         const p = d.gebiete + d.sterne, n = stufe(p); D('skbild').src = portrait(n); D('skbild').alt = 'Porträt: ' + RANK[n][1]; D('skbild').style.visibility = ''; D('skrang').textContent = RANK[n][1] + ', ' + num(p) + ' Ruhm';
-        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1], ['Erfolge', d.erfolge, Object.keys(S.er).length]]);
+        const Z = [['Rekord', d.rekord, KF.nick ? S.best : 0, ' s'], ['Gebiete', d.gebiete, S.L - 1], ['Sterne', d.sterne, allStars()]].concat(['burg', 'kas', 'schm', 'sch', 'mine', 'held'].map(k => [BLD[k].n, d.b[k], S.b[k]]), [['Heldentürme', d.turm, S.tu - 1], ['Erfolge', d.erfolge, Object.keys(S.er).length], ['Easter Eggs', d.eier || 0, S.eg.length]]);
         const zeile = (a, t) => { const tr = document.createElement('tr'); a.forEach(([x, c], i) => { const e = document.createElement(t || (i ? 'td' : 'th')); e.textContent = x; if (c) e.className = c; tr.append(e); }); D('sktab').append(tr); };
         if (!ich) zeile([[''], [nick, 'wn' + (nick.length > 14 ? ' sehrlang' : nick.length > 11 ? ' lang' : '')], ['Du']], 'th');
         for (const [t, a, b, e = ''] of Z) { const f = x => x ? num(x) + e : '–'; zeile(ich ? [[t], [f(a)]] : [[t], [f(a), a > b ? 'top' : ''], [f(b), b > a ? 'top' : '']]); }
@@ -198,7 +199,7 @@ window.KF_CONFIG = {
     D('mform').onsubmit = async e => {
       e.preventDefault(); const t = D('mtext').value.trim(); if (t.length < 10) { D('mmsg').textContent = 'Bitte schreib noch ein paar Worte mehr.'; return; }
       D('msend').disabled = true; D('mmsg').textContent = 'Wird gesendet …';
-      try { const d = await rpc('melden', { ...T(), p_text: t, p_info: KF.lage() }); if (d.fehler) D('mmsg').textContent = d.fehler === 'oft' ? 'Gerade sind schon viele Nachrichten eingegangen. Bitte später nochmal.' : 'Dein Text ist zu kurz oder zu lang.'; else { D('mmsg').textContent = 'Danke! Dein Feedback ist angekommen.'; D('mtext').value = ''; D('mtext').disabled = true; D('msend').hidden = true; } }
+      try { const d = await rpc('melden', { ...T(), p_text: t, p_info: KF.lage(), p_dank: !!KF.nick && D('mdank').checked }); if (d.fehler) D('mmsg').textContent = d.fehler === 'oft' ? 'Gerade sind schon viele Nachrichten eingegangen. Bitte später nochmal.' : 'Dein Text ist zu kurz oder zu lang.'; else { D('mmsg').textContent = 'Danke! Dein Feedback ist angekommen.'; D('mtext').value = ''; D('mtext').disabled = D('mdank').disabled = true; D('msend').hidden = true; } }
       catch (x) { D('mmsg').textContent = MSG.netz + ' Dein Text bleibt hier stehen.'; }
       D('msend').disabled = false;
     };
@@ -315,11 +316,9 @@ button small{display:block;font:600 14px/1.3 Nunito,sans-serif}
 <div id="hub">
   <canvas id="fwk" aria-hidden="true"></canvas><svg id="scene" viewBox="0 -50 400 562" aria-label="Deine Burg"></svg><canvas id="flug" aria-hidden="true"></canvas>
   <div id="top"><div><h1>Kronfeste</h1><p id="rank"></p><p id="saved"></p><p id="ver"></p></div><div id="rechts"><button id="prof" aria-label="Profil"><img id="pbild" alt=""></button><button id="opt" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 6h9M19 6h1M4 12h2M12 12h8M4 18h7M17 18h3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="16" cy="6" r="2.8"/><circle cx="9" cy="12" r="2.8"/><circle cx="14" cy="18" r="2.8"/></svg></button><div id="purse"><i class="coin"></i><b id="gold"></b></div></div></div>
-  <div id="hint" hidden><p id="hintt" aria-live="polite"></p><button id="hintx"></button></div>
   <button id="upd" hidden></button>
   <div id="go"><button class="low" id="tomap">Landkarte</button><button class="low" id="score">Highscore</button><button class="low" id="tasks">Aufgaben<em id="tn" hidden></em></button><button class="main" id="fight"></button><button id="siege"></button></div>
 </div>
-
 <style>
 #map{position:fixed;inset:0;background:#b9a257;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #map header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}
@@ -342,8 +341,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #bar{height:7px;border-radius:4px;background:#ffffff33;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--gold)}
 #ziele{position:absolute;top:64px;left:0;right:0;display:flex;justify-content:center;gap:8px;pointer-events:none}#ziele div{background:var(--ink);color:var(--paper);border-radius:12px;padding:3px 10px;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}#ziele b{font-size:19px;color:var(--gold);display:inline-block}#uhrt{min-width:59px}#ziele .gold{background:var(--gold);color:var(--ink)}#ziele .knapp{background:#e8702a;color:#fff}#ziele .gold b{color:var(--ink)}#ziele .knapp b{color:#fff}#ziele .zu{opacity:.75}#ziele .zu b{color:var(--paper)}
 #skill{position:absolute;right:max(14px,calc(50vw - 290px));bottom:calc(18px + var(--unten,0px));width:78px;height:78px;border-radius:50%;padding:0;background:var(--wine);color:#fff;font-size:15px;line-height:1.1;box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold);overflow:hidden}
-#tut{position:absolute;top:104px;left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 28px));background:var(--paper);border-radius:16px;padding:12px 14px 6px;box-shadow:0 0 0 3px var(--gold),0 5px 0 3px var(--ink);text-align:center}#tut p{margin:0;font-size:17px;line-height:1.3}#tut button{background:none;min-height:36px;padding:4px 10px;font:600 14px Nunito,sans-serif;text-decoration:underline}
-#hint{position:absolute;z-index:2;bottom:182px;left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 28px));background:var(--paper);border-radius:16px;padding:12px 14px 6px;box-shadow:0 0 0 3px var(--gold),0 5px 0 3px var(--ink);text-align:center}@media(max-height:640px){#hint{padding:8px 12px 2px}#hint.eins{bottom:26px}#hint p{font-size:15px!important}}#hint p{margin:0;font-size:17px;line-height:1.3}#hint button{background:none;min-height:36px;padding:4px 10px;font:600 14px Nunito,sans-serif;text-decoration:underline}.puls{animation:puls .8s infinite alternate}@keyframes puls{to{opacity:.35}}#fight.ruf2{animation:ruf2 .7s infinite alternate}@keyframes ruf2{to{box-shadow:0 4px 0 #b9791a,0 0 0 7px #ffffffaa}}
+#tut{position:absolute;top:104px;left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 28px));background:var(--paper);border-radius:16px;padding:12px 14px 6px;box-shadow:0 0 0 3px var(--gold),0 5px 0 3px var(--ink);text-align:center}#tut p{margin:0 0 6px;font-size:17px;line-height:1.3}
+#schein{position:fixed;inset:0;background:#2a0f1c9c}#rahmen{position:fixed;pointer-events:none;box-shadow:0 0 0 4px var(--gold),0 0 0 6px #fff4e0aa}#zeiger{position:fixed;width:30px;height:34px;pointer-events:none;filter:drop-shadow(0 0 1px var(--ink)) drop-shadow(0 2px 0 var(--ink));animation:wippe .7s infinite alternate ease-in-out}#zeiger i{display:block;height:100%;background:var(--gold);clip-path:polygon(32% 0,68% 0,68% 48%,100% 48%,50% 100%,0 48%,32% 48%)}#zeiger.hoch i{transform:scaleY(-1)}@keyframes wippe{to{transform:translateY(5px)}}@media(prefers-reduced-motion:reduce){#zeiger{animation:none}}#hint{position:fixed;left:50%;transform:translateX(-50%);width:min(370px,calc(100% - 20px));background:var(--paper);border-radius:16px;padding:12px 14px 8px;box-shadow:0 0 0 3px var(--gold),0 5px 0 3px var(--ink);text-align:center}#hint p{margin:0 0 6px;font-size:17px;line-height:1.3}.zwei{display:flex;justify-content:center;gap:8px}#hint button,#tut button{min-height:44px;padding:4px 12px;font:700 15px Nunito,sans-serif;border-radius:12px}#hint #hintx,#tut #tutx{background:var(--gold)}#hint #hinte,#tut #tutende{background:none;text-decoration:underline}#fight.ruf2{animation:ruf2 .7s infinite alternate}@keyframes ruf2{to{box-shadow:0 4px 0 #b9791a,0 0 0 7px #ffffffaa}}
 #skill.ruf{animation:ruf .7s infinite alternate}@keyframes ruf{to{transform:scale(1.18);box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold),0 0 0 9px #ffc23d88}}
 #skill i{position:absolute;inset:0;background:#1a0a12cc;transform-origin:bottom;transform:scaleY(0)}#skill span{position:relative;white-space:pre}#skz{position:absolute;inset:7px 0 auto;font:400 34px/1 "Lilita One",Nunito,sans-serif;color:#fff;text-align:center;font-variant-numeric:tabular-nums}#skill.laedt span{position:absolute;inset:auto 0 12px;font-size:10px;line-height:1.05}#skill.bereit{animation:bereit .5s 2 alternate}@keyframes bereit{to{transform:scale(1.14);box-shadow:0 4px 0 var(--ink),inset 0 0 0 4px var(--gold),0 0 0 8px #ffc23daa}}@media(prefers-reduced-motion:reduce){#skill.bereit{animation:none}}
 #auto{position:absolute;right:max(14px,calc(50vw - 290px));bottom:calc(108px + var(--unten,0px));width:78px;min-height:44px;padding:0;border-radius:14px;font-size:15px;background:var(--ink);color:var(--paper);box-shadow:inset 0 0 0 2px #ffffff40}#auto.an{background:var(--gold);color:var(--ink);box-shadow:0 3px 0 var(--ink)}
@@ -356,7 +355,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
     <button id="snd" aria-label="Ton"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/><path id="wave" d="M15.5 8a5 5 0 0 1 0 8zM16 4.5v2a6 6 0 0 1 0 11v2a8 8 0 0 0 0-15z"/></svg></button>
   </div>
   <div id="ziele" hidden><div id="uhr" role="timer"><b id="uhrt"></b><span id="uhrz"></span></div><div id="tref"><b id="treft"></b><span id="trefz"></span></div></div>
-  <div id="tut" hidden><p id="tutt" aria-live="polite"></p><button id="tutx">Überspringen</button></div>
+  <div id="tut" hidden><p id="tutt" aria-live="polite"></p><div class="zwei"><button id="tutx">Überspringen</button><button id="tutende">Einführung beenden</button></div></div>
   <button id="skill"><i id="cool"></i><span id="skn"></span><b id="skz" aria-hidden="true"></b></button><button id="auto" hidden></button>
 </div>
 
@@ -374,7 +373,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 #board main{max-width:600px;margin:auto;padding:14px}
 #board table{width:100%;border-collapse:separate;border-spacing:0 3px}#board th{text-align:left;font-size:13px;padding:4px 6px}#board td{padding:11px 6px;background:var(--paper);overflow-wrap:anywhere}
 #board td:first-child{font-family:"Lilita One";border-radius:10px 0 0 10px;width:40px;padding-left:10px}#board td.lang{font-size:14px;line-height:1.2}@media(max-width:350px){#board td{font-size:14px;padding-inline:4px}#board td.lang{font-size:12.5px}}#board td:last-child{border-radius:0 10px 10px 0}#board :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap}
-#board .ich td{background:var(--wine);color:#fff}#board tr:nth-child(-n+3) td:first-child{background:var(--gold);color:var(--ink)}#board tr:nth-child(2) td:first-child{background:#d3d8e2}#board tr:nth-child(3) td:first-child{background:#dd9c63}
+#board .ich td{background:var(--wine);color:#fff}#board :is(.p1,.p2,.p3) td:first-child{background:var(--gold);color:var(--ink)}#board .p2 td:first-child{background:#d3d8e2}#board .p3 td:first-child{background:#dd9c63}#board td small{display:block;margin:-3px 0 0 40px;font-size:12.5px;line-height:1.2;opacity:.8}@media(max-width:350px){#board td small{margin-left:26px;font-size:11.5px}}#tuz{font-size:14px;opacity:.85}#tuz:empty{display:none}#mdankl{display:flex;gap:10px;align-items:start;font-size:15px;line-height:1.3}#mdankl[hidden]{display:none}#mdank{width:24px;height:24px;flex:none;margin:0;accent-color:var(--wine)}#profil #peier{font-size:15px}#tx{white-space:pre-line}#vliste .dank{margin:6px 0 0;font-size:15px;color:var(--wine)}
 #pspiel{width:100%;margin-bottom:12px}#board .krone{flex:none;width:22px;height:17px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 34'%3E%3Cpath d='M4 30L1 8l12 9L22 2l9 15 12-9-3 22z' fill='%23ffc23d' stroke='%233a1626' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}#tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}#tabs button{grid-column:span 2;min-height:44px;padding:6px 2px;font-size:clamp(11.5px,3.6vw,17px)}#tabs button:nth-child(n+4){grid-column:span 3}#tabs button:not(.main){background:var(--ink);color:var(--paper)}#acc{display:grid;gap:10px}#acc p{margin:0}#acc>div{display:flex;gap:10px;flex-wrap:wrap}#acc a,#login a{color:var(--wine)}#del,#pwf,#cf{display:grid;gap:8px}#codebox{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#3a1626b0}#codebox div{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;display:grid;gap:12px;text-align:center}#codebox h2{margin:0;font-size:28px;line-height:1.1}#codebox p{margin:0}#codetxt{font:800 clamp(16px,4.9vw,21px) ui-monospace,Menlo,Consolas,monospace;background:#fff;border:2px dashed var(--wine);border-radius:12px;padding:12px 4px;user-select:all;-webkit-user-select:all}.link{background:none;min-height:40px;font:600 16px Nunito,sans-serif;text-decoration:underline;color:var(--wine)}
 #login{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a162640;overflow:auto}
 #lform,#rform{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}
@@ -393,7 +392,7 @@ label{display:grid;gap:3px;font-size:15px}input{font:600 17px Nunito,sans-serif;
 
 <div id="codebox" hidden><div><h2>Dein Wiederherstellungscode</h2><p>Heb ihn gut auf. Nur damit kommst du bei vergessenem Passwort wieder in dein Konto. Er wird nur jetzt angezeigt.</p><p id="codetxt"></p><button id="codecp">Kopieren</button><button class="main" id="codeok">Ich habe ihn notiert</button></div></div>
 
-<div id="turm" hidden><header><div><h2 id="tuti"></h2><p id="tuin" role="status"></p></div><button id="tuzu">Zur Burg</button></header><div id="raeume"></div><div id="tfuss"><img id="theld" alt="Dein Held"><b id="tkraft"></b><button id="tzur">Zurück</button><button id="tneu">Neu</button></div></div>
+<div id="turm" hidden><header><div><h2 id="tuti"></h2><p id="tuin" role="status"></p><p id="tuz"></p></div><button id="tuzu">Zur Burg</button></header><div id="raeume"></div><div id="tfuss"><img id="theld" alt="Dein Held"><b id="tkraft"></b><button id="tzur">Zurück</button><button id="tneu">Neu</button></div></div>
 <div id="duelle" hidden><header><div><h2>Duelle</h2></div><button id="dzu">Zur Burg</button></header><main><button id="dneu" class="main">Freund herausfordern</button><form id="dform"><label for="dcode">Du hast einen Link oder Code bekommen?</label><div><input id="dcode" maxlength="300" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Hier einfügen"><button>Öffnen</button></div></form><div id="dliste"></div></main></div>
 <div id="verlauf" hidden><header><div><h2>Was ist neu?</h2></div><button id="vzu">Schließen</button></header><div id="vliste"></div></div>
 <div id="recht" hidden data-nosnippet><header><div><h2>Impressum und Datenschutz</h2></div><button id="rzu">Schließen</button></header><div id="rtext"><h1>Impressum</h1><p class="b">Martin Holas, Graz, Österreich
@@ -403,19 +402,21 @@ info@icelaptop.tv</p>
 <h2>Welche Daten und wofür</h2>
 <h3>Spielkonto</h3><p>Für dein Spielkonto werden Nickname, Zugangsdaten, Spielstand und Spielstatistik gespeichert, damit du dich anmelden und weiterspielen kannst (Art. 6 Abs. 1 lit. b DSGVO).</p>
 <h3>Duelle</h3><p>Wer einen Duell-Link öffnet, sieht Nickname und Zeit des Herausforderers. Ergebnisse von Gästen werden dabei ohne Namen gespeichert. Duelle werden 14 Tage nach dem Start gelöscht.</p>
-<h3>Highscore</h3><p>Nickname, Rang, Rekord, eroberte Gebiete, Sterne, Ausbaustufen, Lieblingsheld, Heldentürme, Erfolge, Tages- und Wochensiege, gewonnene Duelle sowie Tages- und Wochenergebnisse sind im Highscore öffentlich sichtbar.</p>
+<h3>Highscore</h3><p>Nickname, Rang, Rekord, eroberte Gebiete, Sterne, Ausbaustufen, Lieblingsheld, Heldentürme, Erfolge, Tages- und Wochensiege, gewonnene Duelle, die Zahl gefundener Easter Eggs sowie Tages- und Wochenergebnisse samt Versuchen und Spielzeit im Turm des Tages sind im Highscore öffentlich sichtbar.</p>
 <h3>Schutz vor Schummeln und Missbrauch</h3><p>Unmögliche Spielstände werden zum Schutz vor Schummeln bis zu 30 Tage vermerkt, auffällige Konten zusätzlich markiert (Art. 6 Abs. 1 lit. f DSGVO). Zum Schutz vor Missbrauch wird deine IP-Adresse beim Registrieren und Anmelden, bei Feedback und bei Duellen als Gast kurzzeitig verarbeitet (Art. 6 Abs. 1 lit. f DSGVO).</p>
 <h3>Freiwillig</h3><p>Ohne diese Angaben ist kein Spielkonto möglich, verpflichtet bist du dazu nicht. Als Gast spielst du ohne Konto, dein Spielstand bleibt dann nur in deinem Browser.</p>
 <h3>Feedback und Fehler</h3><p>Wenn du Feedback sendest oder einen Fehler meldest, werden dein Text, Zeitpunkt, Spielversion, Gebiet, die gerade gespielte Schlacht, Browser, Betriebssystem, Bildschirmgröße, technische Fehler des Spiels und mit Konto dein Nickname gespeichert, um Fehler zu beheben und das Spiel zu verbessern (Art. 6 Abs. 1 lit. f DSGVO).</p>
+<h3>Dank mit Namen</h3><p>Nur wenn du zustimmst, steht dein Nickname bei „Was ist neu?“ als Dank für deinen Hinweis (Art. 6 Abs. 1 lit. a DSGVO). Du kannst das jederzeit für die Zukunft widerrufen, schreib dazu an die E-Mail-Adresse im Impressum.</p>
 <h3>In deinem Browser</h3><p>Im Browser werden nur deine Anmeldung und dein Spielstand abgelegt. Es gibt keine Werbung und keine Analyse.</p>
 <h2>Wer die Daten erhält</h2>
 <p>Technische Dienstleister für Hosting und Datenbank. Beim Aufruf der Seite verarbeiten sie technisch bedingt auch deine IP-Adresse. Dabei können Daten auch in die USA übermittelt werden, auf Grundlage eines Angemessenheitsbeschlusses oder von EU-Standardvertragsklauseln.</p>
 <h2>Wie lange</h2>
-<ul><li>Bis du dein Konto löschst, das geht jederzeit in deinem Profil unter „Konto löschen“.</li><li>Konten, die 24 Monate nicht genutzt wurden, werden automatisch gelöscht.</li><li>In Sicherungskopien bleiben gelöschte Daten noch bis zu 15 Tage.</li><li>Ein geänderter Nickname bleibt 30 Tage reserviert.</li><li>Feedback und Fehlermeldungen werden nach 6 Monaten oder mit deinem Konto gelöscht.</li><li>Eine Markierung bleibt, bis sie aufgehoben oder dein Konto gelöscht wird.</li><li>Was der Betreiber an einem Konto ändert, wird 12 Monate festgehalten, dein Name darin verschwindet mit deinem Konto.</li><li>Die Daten zur IP-Adresse werden nach etwa einer Stunde gelöscht.</li></ul>
+<ul><li>Bis du dein Konto löschst, das geht jederzeit in deinem Profil unter „Konto löschen“.</li><li>Konten, die 24 Monate nicht genutzt wurden, werden automatisch gelöscht.</li><li>In Sicherungskopien bleiben gelöschte Daten noch bis zu 15 Tage.</li><li>Ein geänderter Nickname bleibt 30 Tage reserviert.</li><li>Feedback und Fehlermeldungen werden nach 6 Monaten oder mit deinem Konto gelöscht.</li><li>Ein Dank mit deinem Namen verschwindet nach 12 Monaten, nach deinem Widerruf oder mit deinem Konto.</li><li>Eine Markierung bleibt, bis sie aufgehoben oder dein Konto gelöscht wird.</li><li>Was der Betreiber an einem Konto ändert, wird 12 Monate festgehalten, dein Name darin verschwindet mit deinem Konto.</li><li>Die Daten zur IP-Adresse werden nach etwa einer Stunde gelöscht.</li></ul>
 <h2>Deine Rechte</h2>
 <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch sowie auf Beschwerde bei der österreichischen Datenschutzbehörde.</p>
 <p>Vieles kannst du in deinem Profil selbst erledigen: Daten herunterladen, Nickname ändern und Konto löschen. Für alles andere schreib an die E-Mail-Adresse im Impressum. Du bekommst spätestens innerhalb eines Monats eine Antwort.</p></div></div>
 
+<div id="schein" hidden></div><div id="rahmen" hidden></div><div id="zeiger" hidden aria-hidden="true"><i></i></div><div id="hint" hidden><p id="hintt" aria-live="polite"></p><div class="zwei"><button id="hintx"></button><button id="hinte">Einführung beenden</button></div></div>
 <div id="veil" hidden><div id="card" role="dialog" aria-live="polite"><img id="pic" alt="" hidden><h2 id="ti"></h2><p id="tx"></p><div id="acts"></div></div></div>
 
 <style>
@@ -427,13 +428,13 @@ info@icelaptop.tv</p>
 </style>
 <div id="skarte" hidden role="dialog" aria-modal="true" aria-labelledby="skname"><div><img id="skbild" alt=""><h2 id="skname"></h2><p id="skrang"></p><table id="sktab"></table><p id="skheld"></p><div id="skabz"></div><button id="skzu" class="main">Schließen</button></div></div>
 <div id="profil" hidden><div><button id="weg">Konto<br>löschen</button><img id="pgross" alt=""><div id="del1" hidden><p><b>Möchtest du dein Konto wirklich löschen?</b> Spielstand, Rekorde und Nickname sind dann weg und lassen sich nicht zurückholen.</p><button type="button" id="dnein" class="main">Abbrechen</button><button type="button" id="dja">Ja, weiter</button></div><form id="del" hidden autocomplete="off"><p>Wenn du dein Konto wirklich löschen willst, gib jetzt <b>LÖSCHEN</b> und dein Passwort ein.</p><label>LÖSCHEN eintippen<input id="dwort" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><label>Passwort<input id="dpw" type="password" autocomplete="current-password"></label><p id="dmsg" role="status"></p><button type="button" id="dnein2" class="main">Abbrechen</button><button id="dok" disabled>Konto endgültig löschen</button></form><h2 id="pnick"></h2><p id="prang"></p><div id="pbar"><i></i></div><p id="pweiter"></p>
-  <section id="acc"><p id="konto" role="status"></p><button id="perf">Erfolge und Statistik</button><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="nneu">Nickname ändern</button><button id="pwneu">Passwort ändern</button><form id="nf" hidden><p>Das geht einmal in 30 Tagen. Dein alter Nickname bleibt so lange für dich reserviert.</p><label>Neuer Nickname<input id="nn" maxlength="16" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label>Passwort zur Bestätigung<input id="npw" type="password" maxlength="72" autocomplete="current-password"></label><p id="nmsg" role="status"></p><button class="main">Nickname speichern</button></form><form id="pwf" hidden><label>Bisheriges Passwort<input id="pa" type="password" maxlength="72" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="pn" type="password" maxlength="72" autocomplete="new-password"></label><p id="pmsg" role="status"></p><button class="main">Passwort speichern</button></form><button id="cneu">Wiederher&shy;stellungscode</button><button id="raus">Abmelden</button><form id="cf" hidden><p>Du bekommst einen neuen Code. Ein früherer gilt dann nicht mehr.</p><label>Passwort zur Bestätigung<input id="cpw" type="password" maxlength="72" autocomplete="current-password"></label><p id="cmsg" role="status"></p><button class="main">Neuen Code anzeigen</button></form></div><button id="daten">Meine Daten herunterladen</button><p id="datm" role="status"></p>
+  <section id="acc"><p id="konto" role="status"></p><p id="peier"></p><button id="perf">Erfolge und Statistik</button><button id="anlegen" class="main" hidden>Konto anlegen oder anmelden</button><div id="kbtn"><button id="nneu">Nickname ändern</button><button id="pwneu">Passwort ändern</button><form id="nf" hidden><p>Das geht einmal in 30 Tagen. Dein alter Nickname bleibt so lange für dich reserviert.</p><label>Neuer Nickname<input id="nn" maxlength="16" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label><label>Passwort zur Bestätigung<input id="npw" type="password" maxlength="72" autocomplete="current-password"></label><p id="nmsg" role="status"></p><button class="main">Nickname speichern</button></form><form id="pwf" hidden><label>Bisheriges Passwort<input id="pa" type="password" maxlength="72" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input id="pn" type="password" maxlength="72" autocomplete="new-password"></label><p id="pmsg" role="status"></p><button class="main">Passwort speichern</button></form><button id="cneu">Wiederher&shy;stellungscode</button><button id="raus">Abmelden</button><form id="cf" hidden><p>Du bekommst einen neuen Code. Ein früherer gilt dann nicht mehr.</p><label>Passwort zur Bestätigung<input id="cpw" type="password" maxlength="72" autocomplete="current-password"></label><p id="cmsg" role="status"></p><button class="main">Neuen Code anzeigen</button></form></div><button id="daten">Meine Daten herunterladen</button><p id="datm" role="status"></p>
   </section><button id="przu" class="main">Schließen</button></div></div>
 <div id="teil" hidden><div><h2>Ergebnis teilen</h2><img id="tbild" alt="Dein Ergebnis als Bild"><p id="tmsg" role="status"></p><button class="main" id="tpic"></button><button id="ttext"></button><button id="tzu">Schließen</button></div></div>
 <style>
 #meld{position:fixed;inset:0;display:grid;place-items:end center;padding:16px;background:#3a1626b0;overflow:auto}#mform{width:min(430px,100%);background:var(--paper);border-radius:22px;padding:20px;box-shadow:0 8px 0 var(--ink);margin-bottom:10px;display:grid;gap:10px}#mform h2{font-size:30px;line-height:1.05;margin:0;text-align:center}#mform p{margin:0;font-size:15px}#mtext{font:600 17px/1.4 Nunito,sans-serif;min-height:120px;border:2px solid var(--ink);border-radius:12px;padding:10px 12px;background:#fff;color:var(--ink);width:100%;resize:vertical;user-select:text;-webkit-user-select:text}#mmsg:empty{display:none}
 </style>
-<div id="meld" hidden><form id="mform"><h2>Feedback senden</h2><label for="mtext">Lob, Idee oder Fehler? Bei einem Fehler schreib bitte dazu, was du gerade gemacht hast.</label><textarea id="mtext" maxlength="1000"></textarea><p id="minfo"></p><p id="mmsg" role="status"></p><button class="main" id="msend">Absenden</button><button type="button" id="mzu">Schließen</button></form></div>
+<div id="meld" hidden><form id="mform"><h2>Feedback senden</h2><label for="mtext">Lob, Idee oder Fehler? Bei einem Fehler schreib bitte dazu, was du gerade gemacht hast.</label><textarea id="mtext" maxlength="1000"></textarea><label id="mdankl"><input type="checkbox" id="mdank"><span>Wenn mein Hinweis hilft, dürft ihr meinen Nickname im Dank bei „Was ist neu?“ nennen. Das ist freiwillig.</span></label><p id="minfo"></p><p id="mmsg" role="status"></p><button class="main" id="msend">Absenden</button><button type="button" id="mzu">Schließen</button></form></div>
 
 <style>
 #erfolgseite{position:fixed;inset:0;background:#f6d3a0;overflow-y:auto}#erfolgseite header{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:12px;padding:10px max(14px,calc(50vw - 280px));background:var(--ink);color:var(--paper)}#erfolgseite h2{flex:1;font-size:26px;line-height:1.05;margin:0}#erfolgseite header button{background:var(--gold)}#erfolgseite main{max-width:600px;margin:auto;padding:14px;display:grid;gap:12px}#erfolgseite main p{margin:0}
@@ -458,6 +459,7 @@ info@icelaptop.tv</p>
 </style>
 <script>/* Was ist neu? Neueste Fassung zuerst, nur was Spieler bemerken. Danach das Datum (Wiener Zeit), 1 am Ende: kein Hinweisfenster */
 var VERLAUF=[
+  ['1.22.1','Der Bote ist da',['Zwischen Kaserne und Schießstand steht jetzt eine Tafel für Ankündigungen. Eine goldene Zahl zeigt dir, wenn dort etwas Neues hängt.','Ab morgen zählen beim Turm des Tages nach Zügen und Kraft auch deine Versuche und deine Spielzeit. Wer ganz gleichauf ist, teilt sich den Platz. Kuscheln erlaubt.','Solange der Turm des Tages auf dich wartet, steht am Heldenturm eine goldene 1. Er fühlt sich sonst so einsam.','Ab morgen bekommen in Tagesschlacht, Wochenprüfung und neuen Duellen alle dieselben Extras in derselben Reihenfolge. Auf das Glück schimpfen geht leider nicht mehr.','Die Einführung zeigt dir jetzt genau, wohin du tippen sollst. Und mit „Einführung beenden“ ist wirklich Schluss, versprochen.','Nachts ist es in den Schlachten jetzt auch am Boden dunkel. Die Monster suchen noch ihre Laternen.','Ist deine Heldenkraft geladen, hörst du es.','In deinem Profil und auf der Spielerkarte steht, wie viele Easter Eggs du schon gefunden hast. Wie viele es gibt, verraten wir nicht.','Hinweise kommen nicht mehr doppelt und drängeln sich nicht mehr vor andere Fenster.'],'2.1.2027',0,1],
   ['1.22.0','Die Burg hat ihre Stimme gefunden',['Jedes Gebäude klingt beim Antippen anders. Der Schmied übt noch, der Gong der Arena kann es schon.','Sterne machen „Pling“, jeder Held hat seinen eigenen Klang, und ein neuer Rang bekommt endlich die Fanfare, die ihm zusteht. Zu laut? Der Schalter heißt „Geräusche“.','Auch in den Schlachten scheint tagsüber jetzt die Sonne. Die Monster haben sich bereits beschwert.','In den Einstellungen wählst du zwischen Automatisch, Tag und Nacht. Automatisch richtet sich nach dem Himmel bei dir.','Im Schießstand wartet ein neues Geheimnis. Wir sagen nur: gut zielen.','Mit „Bewegung reduzieren“ sitzt der Drache ruhig auf dem Heldenturm. Er nennt es Meditation.','Die Katze hat die Fahne der Kaserne freigegeben und ist auf die Goldmine gezogen.','In „Alle Türme“ zeigen die Pfeile in die richtige Richtung, und die Türme stehen der Reihe nach.','Der letzte Zug zum Boss zählt jetzt auch oben im Turm mit. Er war schon etwas beleidigt.','Nach einem verlorenen Duell steht „Revanche“ ganz oben, in Gold. Stolz hat eben Vorrang.'],'2.1.2027'],
   ['1.21.1','Wache vom Himmel geholt',['Wer am Gerät „Bewegung reduzieren“ eingeschaltet hat, sah eine Wache am Himmel schweben. Sie steht wieder am Boden und bestreitet alles.'],'2.1.2027',1],
   ['1.21.0','Die Sonne hat Dienstplan',['Über der Kronfeste wird es jetzt Tag und Nacht, genau wie bei dir draußen. Der Mond schläft allerdings im Dienst.','In der Burg ist mehr los: Wolken, Rauch, Fackeln, Wachen auf Streife und eine Katze, die hier angeblich das Sagen hat.','In der Burg gibt es Geheimnisse zu entdecken. Mehr verraten wir nicht, der Drache hört mit.','Im Heldenturm findest du jetzt alle Türme und kannst fehlende Sterne nachholen. Gold gibt es für jeden neuen.','Zwei neue Erfolge für Turmkenner und Turmflüsterer.','Nach einem verlorenen Duell gibt es jetzt den Knopf „Revanche“. Taschentücher sind nicht dabei.','Brennende Gegner wurden doppelt gezählt. Der Zähler hatte Rauch in den Augen.','In der Arena siehst du, wie knapp deine Bestzeit war, und woher die Beute kommt.','Die Ausbaukarten sind kürzer und verraten, wie lange du noch sparen musst. Die Heldenhalle gibt jetzt zu, wenn sie deinem Helden nichts mehr bringt.','Silvester ist vorbei, das Feuerwerk ist verraucht. Der Drache ist geblieben, ihm gefällt es hier.'],'2.1.2027'],
@@ -482,14 +484,14 @@ var VERLAUF=[
   ['1.16.2','Technische Verbesserungen',['Ein Zahnrad klemmte. Es war ein Keks.'],'31.12.2026'],
   ['1.16.1','Technische Verbesserungen',['Die Burgtechniker haben zwei Stunden lang sehr ernst genickt. Seitdem läuft es besser.'],'31.12.2026'],
   ['1.16.0','Sechs neue Bögen',['Ab Stufe 8 warten neue Bögen mit eigenen Kräften: Frost, Sturm, Schatten, Sonne, Kometen und zuletzt der Götterbogen.','Nach dem Götterbogen sammelst du Sterne für deinen Bogen.','Als App am Homescreen wird der Name des Bogens nicht mehr von der Bildschirmecke abgeschnitten.'],'31.12.2026'],
-  ['1.15.0','Spielerkarten und neue Ränge',['Tippe im Highscore auf einen Namen und vergleiche dich mit anderen Spielern. Der bessere Wert ist golden.','Vier neue Ränge mit eigenem Porträt: Sagenheld, Drachenfürst, Sternenkönig und Ewiger Kaiser.','Im Highscore siehst du den Rang jedes Spielers als kleines Porträt.','Am Computer kannst du bei der Anmeldung sofort lostippen.'],'31.12.2026'],
+  ['1.15.0','Spielerkarten und neue Ränge',['Tippe im Highscore auf einen Namen und vergleiche dich mit anderen Spielern. Der bessere Wert ist golden.','Vier neue Ränge mit eigenem Porträt: Sagenheld, Drachenfürst, Sternenkönig und Ewiger Kaiser.','Im Highscore siehst du den Rang jedes Spielers als kleines Porträt.','Am Computer kannst du bei der Anmeldung sofort lostippen.'],'31.12.2026',0,1],
   ['1.14.4','Technische Verbesserungen',['Wir haben etwas repariert, das noch gar nicht kaputt war. Jetzt traut es sich nicht mehr.'],'31.12.2026'],
   ['1.14.3','Technische Verbesserungen',['Hinter der Mauer wurde aufgeräumt. Gefunden wurden drei Helme, ein Stiefel und niemand, dem sie gehören.'],'31.12.2026'],
   ['1.14.2','Technische Verbesserungen',['Der Burggeist hat gekündigt und wurde durch ordentliche Leitungen ersetzt.'],'31.12.2026'],
-  ['1.14.1','Faires Gold',['Der Server prüft jetzt auch dein Gold. Beim normalen Spielen merkst du davon nichts.'],'31.12.2026'],
+  ['1.14.1','Faires Gold',['Der Server prüft jetzt auch dein Gold. Beim normalen Spielen merkst du davon nichts.'],'31.12.2026',0,1],
   ['1.14.0','Neue Adresse',['Kronfeste ist jetzt unter kronfeste.vui.cool zu Hause. Die alte Adresse leitet dich automatisch weiter, dein Spielstand kommt mit.'],'31.12.2026'],
   ['1.13.1','Neujahrsdrache',['Bis zum 2. Jänner zieht ein Drache über der Burg seine Runden, mit einem Gruß im Schlepptau.'],'31.12.2026'],
-  ['1.12.1','Unsichtbare Figuren behoben',['Nach einer längeren Pause konnten Fässer, Soldaten und Gegner unsichtbar sein. Das ist behoben, danke für die Meldung!'],'31.12.2026'],
+  ['1.12.1','Unsichtbare Figuren behoben',['Nach einer längeren Pause konnten Fässer, Soldaten und Gegner unsichtbar sein. Das ist behoben.'],'31.12.2026',0,1],
   ['1.12.0','Silvester auf der Kronfeste',['Vom 31. Dezember bis zum 2. Jänner steigt über Burg und Schlachtfeld ein Feuerwerk auf. In den Einstellungen und in der Pause kannst du es an diesen Tagen abschalten.'],'30.12.2026'],
   ['1.11.0','Heldenturm leichter zu verstehen',['Im Heldenturm zeigen Türen, wohin du gehen kannst, und dein Held läuft sichtbar zum nächsten Raum.','Konto löschen fragt jetzt zweimal nach, damit nichts aus Versehen verloren geht.'],'30.12.2026'],
   ['1.10.0','Besserer Einstieg',['Nach einer Niederlage siehst du, welches Gebäude dir gerade am meisten hilft.','Neue Spieler werden nach dem ersten Sieg durch den Burgausbau geführt und bekommen kurze Hinweise, sobald etwas Neues wichtig wird.','Die Einführung lässt sich in den Einstellungen wiederholen.'],'30.12.2026'],
@@ -505,10 +507,14 @@ var VERLAUF=[
   ['1.3.0','Wochenwertung',['Eigene Rangliste für jede Woche.','Wiederherstellungscode für ein vergessenes Passwort.','Hinweis, sobald es eine neue Version gibt.'],'30.12.2026'],
   ['1.0.0','Kronfeste geht online',['Burg ausbauen, Gebiete erobern, Belagerung überstehen.','Konto mit Nickname, Spielstand auf allen Geräten und Highscore.','Drei Helden, Landkarte mit Sternen und Tagesaufgaben.'],'30.12.2026']
 ];
+/* Dank an Spieler, deren Hinweise geholfen haben. Namen kommen vom Server und nur mit Einverständnis, sonst bleibt der Dank ohne Namen */
+var DANK={},DANKDA=false;
+function dankText(){for(const q of document.querySelectorAll('#vliste .dank')){const n=(DANK[q.dataset.v]||[]).slice(0,12);q.textContent=n.length?'Danke an '+(n.length>1?n.slice(0,-1).join(', ')+' und ':'')+n[n.length-1]+(n.length>1?' für eure Hinweise!':' für den Hinweis!'):'Danke an alle, die uns dazu Hinweise geschickt haben!'}}
 var VK='kronfeste_version',alt3=(a,b)=>{a=a.split('.').map(Number);b=b.split('.').map(Number);for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]<b[i];return false};
 function verlaufZeigen(){
   const L=document.getElementById('vliste');L.textContent='';
-  for(const [v,t,p,am] of VERLAUF){const s=document.createElement('section'),h=document.createElement('h3'),k=document.createElement('small'),u=document.createElement('ul');const d=document.createElement('time');d.textContent=am;k.append('Version '+v,d);h.textContent=t;for(const x of p){const l=document.createElement('li');l.textContent=x;u.append(l)}s.append(k,h,u);L.append(s)}
+  for(const [v,t,p,am,,hilf] of VERLAUF){const s=document.createElement('section'),h=document.createElement('h3'),k=document.createElement('small'),u=document.createElement('ul');const d=document.createElement('time');d.textContent=am;k.append('Version '+v,d);h.textContent=t;for(const x of p){const l=document.createElement('li');l.textContent=x;u.append(l)}s.append(k,h,u);if(hilf){const q=document.createElement('p');q.className='dank';q.dataset.v=v;s.append(q)}L.append(s)}
+  dankText();if(!DANKDA)still(()=>KF.dank()).then(d=>{if(d){DANK=d;DANKDA=true;dankText()}});
   document.getElementById('verlauf').hidden=false;document.getElementById('verlauf').scrollTop=0;
 }
 /* Einmal nach dem Laden einer neuen Fassung zeigen, was dazugekommen ist. Neue Spieler sehen das nicht. */
@@ -622,11 +628,13 @@ var KL={
   falk(c,o,t){for(let i=0;i<7;i++){const w=i*.062;kTon(c,o,t+w,{a:'sawtooth',f:360+i*26,z:230+i*18,l:.06,v:.09,lp:2200});kRau(c,o,t+w+.015,{f:1500+i*130,z:4000,q:1.7,l:.13,v:.14,an:.03})}return .6},
   isa(c,o,t){kRau(c,o,t,{f:5200,z:1900,q:1.2,l:.55,v:.13,an:.14});[2093,2489,3136,3729,2794,4186].forEach((f,i)=>kMetall(c,o,t+.05+i*.065,f,[[1,1,1],[1.34,.5,.7],[2.1,.25,.4]],.32,.05));kRau(c,o,t+.45,{b:'highpass',f:4500,l:.07,v:.16});return .85},
   orik(c,o,t){kRau(c,o,t,{b:'highpass',f:2200,l:.07,v:.42});kRau(c,o,t+.01,{b:'lowpass',f:2400,z:220,l:.75,v:.6});kTon(c,o,t,{f:210,z:55,l:.5,v:.42});[.2,.34,.52].forEach((w,i)=>kRau(c,o,t+w,{b:'lowpass',f:650-i*120,l:.3,v:.3-i*.07,an:.04}));return .9},
+  bereit(c,o,t){kRau(c,o,t,{f:900,z:3600,q:1.6,l:.16,v:.1,an:.12});[[.1,880],[.2,1319]].forEach(([w,f])=>{kMetall(c,o,t+w,f,GL,.3,.12);kTon(c,o,t+w,{a:'triangle',f,l:.2,v:.08,an:.01})});return .5},
+  tafel(c,o,t){[0,.07,.16,.24].forEach((w,i)=>kRau(c,o,t+w,{b:'highpass',f:2600+i*700,l:.07+i%2*.05,v:.16,an:.015}));kRau(c,o,t+.33,{f:1800,q:1.5,l:.05,v:.25});return .45},
   rang(c,o,t){[[0,392,.13],[.14,392,.13],[.28,392,.13],[.42,523,.3]].forEach(([w,f,l])=>{kBlech(c,o,t+w,f,l,.16);kBlech(c,o,t+w,f/2,l,.09)});[523,659,784,1047].forEach(f=>kBlech(c,o,t+.76,f,.95,.085));[0,.42,.76].forEach(w=>{kTon(c,o,t+w,{f:180,z:75,l:.3,v:.3});kRau(c,o,t+w,{b:'lowpass',f:600,l:.1,v:.2})});[1568,2093,2637,3136].forEach((f,i)=>kMetall(c,o,t+.85+i*.09,f,GL,.5,.04));return 1.75}
 };
 
 /* Ausgleich, damit alles gleich laut wirkt */
-var KV={burg:0.43,kas:0.45,schm:0.5,held:0.5,sch:0.52,mine:0.76,turm:0.72,arena:0.39,stern1:0.79,stern2:0.77,stern3:0.68,katze:3.94,drache:0.45,sonne:1.45,mond:1.14,bull:0.43,runa:1.01,falk:2.4,isa:1.29,orik:0.31,rang:0.65};
+var KV={burg:0.43,kas:0.45,schm:0.5,held:0.5,sch:0.52,mine:0.76,turm:0.72,arena:0.39,stern1:0.79,stern2:0.77,stern3:0.68,katze:3.94,drache:0.45,sonne:1.45,mond:1.14,bull:0.43,runa:1.01,falk:2.4,isa:1.29,orik:0.31,rang:0.65,bereit:0.6,tafel:0.8};
 /* Spielt Klänge ab, jeder mit eigener Verzögerung. Ein neuer Aufruf blendet den alten aus. Hängt am Schalter „Geräusche“ */
 var KALT=null;
 function klang(...L){
@@ -708,8 +716,10 @@ var EIZ={};
 function geheim(k,n,x,y,text){
   const z=EIZ[k]=EIZ[k]&&Date.now()-EIZ[k][1]<2500?[EIZ[k][0]+1,Date.now()]:[1,Date.now()];if(z[0]<n){snd('pop');return schweb(x,y,'')}
   EIZ[k]=null;klang(k);const h=wienHeute();if(S.ei.d!==h)S.ei={d:h,k:[]};if(S.ei.k.includes(k))return schweb(x,y,'Morgen wieder');
-  const g=30+6*S.L;S.ei.k.push(k);S.gold+=g;save();schweb(x,y,text+' +'+num(g)+' Gold');$('gold').textContent=S.gold<1e6?num(S.gold):(Math.floor(S.gold/1e4)/100).toLocaleString('de-DE')+' Mio.';
+  const g=30+6*S.L;S.ei.k.push(k);S.gold+=g;save();schweb(x,y,text+' +'+num(g)+' Gold');neuesEi(k,x,y+34);$('gold').textContent=S.gold<1e6?num(S.gold):(Math.floor(S.gold/1e4)/100).toLocaleString('de-DE')+' Mio.';
 }
+/* Nur der erste Fund zählt für den Zähler im Profil */
+function neuesEi(k,x,y,vorn){if(S.eg.includes(k))return;S.eg.push(k);save();setTimeout(()=>schweb(x,y,'Neues Easter Egg entdeckt!',vorn),900)}
 function schweb(x,y,t,vorn){
   const e=document.createElement('div');e.className=t?'schweb':'schweb klein';e.textContent=t||'✦';e.style.top=Math.max(y,70)+'px';if(vorn){e.style.position='fixed';e.style.zIndex=99}(vorn?document.body:$('hub')).append(e);const b=e.offsetWidth/2+8;e.style.left=clamp(x,b,Math.max(b,innerWidth-b))+'px';setTimeout(()=>e.remove(),t?2200:600);
   if(t.includes('+'))for(let i=0;i<14;i++){const m=document.createElement('i');m.className='muenze';m.style.cssText=`left:${x}px;top:${y}px;--x:${Math.round(R(-90,90))}px;--y:${Math.round(R(90,230))}px;animation-delay:${(i*.03).toFixed(2)}s`;$('hub').append(m);setTimeout(()=>m.remove(),1600)}
@@ -720,7 +730,7 @@ function zielBild(l,pfeil){const x=l>1?2:-30;return'data:image/svg+xml,'+encodeU
 function zielTippen(e){
   if($('pic').dataset.ziel!=='1')return;const n=Date.now(),l=S.b.sch;ZIEL=n-ZIEL[1]<2500?[ZIEL[0]+1,n]:[1,n];
   if(ZIEL[0]<3){snd('pop');return schweb(e.clientX,e.clientY,'',1)}
-  ZIEL=[0,0];klang('bull');$('pic').src=zielBild(l,1);const r=$('pic').getBoundingClientRect();schweb(r.left+r.width/2,r.top-4,'Bullseye!',1);
+  ZIEL=[0,0];klang('bull');$('pic').src=zielBild(l,1);const r=$('pic').getBoundingClientRect();schweb(r.left+r.width/2,r.top-4,'Bullseye!',1);neuesEi('bull',r.left+r.width/2,r.top+30,1);
 }
 var KATH=()=>58*(1+Math.min(S.b.mine-1,9)*.025);
 var amDrachen=e=>DRACHE&&Math.hypot(e.clientX-DRACHE[0],e.clientY-DRACHE[1])<46;
@@ -774,8 +784,21 @@ function zellBild(a,v,p0,c){return a==='g'?bildVon('g'+T.th+(v>p0*6?1:(c*7+v)%3=
 function turmStart(tag,nr=S.tu){
   frisch();
   const t=tag?TAG.turm:turmBauen(nr);audio();shut();
-  T={...t,tag,nr,th:tag?new Date(TAG.tag).getDate()%8:(nr-1)%8,weg:[],par:null,fertig:false};$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
+  T={...t,tag,nr,th:tag?new Date(TAG.tag).getDate()%8:(nr-1)%8,weg:[],par:null,fertig:false};if(tag){T.ts=tagLesen();T.weg=T.ts.w.slice()}$('turm').hidden=false;$('theld').src=FACE(S.hero);turmZeichnen();setTimeout(()=>{if(T)T.par=loesen(T)},60);
 }
+/* Turm des Tages: Versuche und Spielzeit. Ein Neubeginn zählt, sobald wieder der erste Zug fällt. Neuladen setzt nichts zurück */
+var TSK=()=>'kronfeste_turm_'+(KF.nick?KF.nick.toLowerCase():'*gast'),minuten=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')+'\u00a0min',versuche=n=>n+(n===1?' Versuch':' Versuche');
+function tagLesen(){
+  let o;try{o=JSON.parse(localStorage.getItem(TSK()))}catch(e){}const t=TAG.turm,m=(TAG.meine||{}).turm||{},r={d:TAG.tag,v:0,s:0,w:[],k:Promise.resolve()};
+  if(o&&o.d===r.d){r.v=clamp(Math.floor(+o.v||0),0,999);r.s=clamp(+o.s||0,0,86400);let p=t.p,k=0;for(const c of Array.isArray(o.w)?o.w:[]){if(!t.r[c]||r.w.includes(c)||!(c<3||nachbarn(c,t.r.length).some(q=>r.w.includes(q)))||(p=wirkung(t.r[c],p,k))==null)break;k+=t.r[c][0]==='k'?1:t.r[c][0]==='c'?-1:0;r.w.push(c)}}
+  r.v=Math.max(r.v,m.versuche||0);return r;
+}
+function tagMerken(){if(!T||!T.tag)return;const s=T.ts;s.w=T.fertig?[]:T.weg.slice();try{localStorage.setItem(TSK(),JSON.stringify({d:s.d,v:s.v,s:Math.round(s.s*10)/10,w:s.w}))}catch(e){}}
+function tagVersuch(){const s=T.ts;s.v=Math.min(999,s.v+1);if(KF.nick)s.k=s.k.then(()=>still(()=>KF.turmVersuch(s.d))).then(d=>{if(d&&d.versuch>s.v)s.v=d.versuch})}
+/* Die Uhr läuft nur, solange der Turm offen und zu sehen ist */
+var TUHR=0;
+setInterval(()=>{const n=performance.now(),d=Math.min(1.5,(n-TUHR)/1000);TUHR=n;if(!T||!T.tag){$('tuz').textContent='';return}if(!T.fertig&&!document.hidden&&$('veil').hidden&&!$('turm').hidden){const a=Math.floor(T.ts.s/3);T.ts.s=Math.min(86400,T.ts.s+d);if(a!==Math.floor(T.ts.s/3))tagMerken()}$('tuz').textContent='Versuch '+Math.max(1,T.ts.v+(T.weg.length||T.fertig?0:1))+', '+minuten(T.ts.s)},250);
+addEventListener('pagehide',()=>tagMerken());
 function turmStand(){let p=T.p,k=0;for(const c of T.weg){p=wirkung(T.r[c],p,k);if(T.r[c][0]==='k')k++;if(T.r[c][0]==='c')k--}return{p,k}}
 function turmZeichnen(){
   const {p,k}=turmStand(),da=new Set(T.weg),n=T.r.length,hier=T.weg[T.weg.length-1],box=$('raeume');
@@ -820,12 +843,12 @@ async function turmZug(c){
   const weg=turmWeg(c);if(!weg)return ruettel(b,'Leere zuerst einen Raum direkt daneben');
   if(wirkung(T.r[c],p,k)==null)return ruettel(b,a==='c'?'Dafür brauchst du einen Schlüssel':a==='f'?'Diese Falle überlebst du noch nicht':'Zu stark! Du brauchst mehr als '+num(v));
   await laufen(weg);if(T!==t)return false;
-  T.weg.push(c);snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();return true;
+  T.weg.push(c);if(T.tag){if(T.weg.length===1)tagVersuch();tagMerken()}snd({g:'pop',t:'gate',x:'weapon',f:'hurt',k:'coin',c:'coin'}[a]);turmZeichnen();return true;
 }
 async function turmBoss(){
   const t=T,{p}=turmStand(),b=$('raeume').firstChild,weg=turmWeg('B');
   if(!weg)return ruettel(b,'Kämpf dich erst bis ganz nach oben');if(p<=T.boss)return ruettel(b,'Zu stark! Du brauchst mehr als '+num(T.boss));
-  await laufen(weg);if(T!==t)return false;T.fertig=true;snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);setTimeout(()=>{if(T===t)turmEnde(p)},700);
+  await laufen(weg);if(T!==t)return false;T.fertig=true;tagMerken();snd('win');turmZeichnen();$('tkraft').textContent=num(p+T.boss);setTimeout(()=>{if(T===t)turmEnde(p)},700);
 }
 function sternGross(st){sternKlang(st);$('act0').style.cssText='text-align:center;font-size:36px;line-height:1;color:#d9921f;opacity:1;margin:0'}
 function turmEnde(p){
@@ -833,8 +856,8 @@ function turmEnde(p){
   const zu=()=>{T=null;$('turm').hidden=true;hub()},nochmal=()=>{shut();T.weg=[];T.fertig=false;turmZeichnen()};
   if(T.tag){
     const erst=S.td!==TAG.tag,g=100+20*S.L;if(erst){S.td=TAG.tag;S.gold+=g;S.hx[S.hero]=(S.hx[S.hero]||0)+10+S.L;save()}
-    card('Tagesturm geschafft',kurz+(erst?' Belohnung: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}],['Nochmal versuchen',nochmal],['Rangliste',()=>{zu();shut();KF.board('turm')}],['Zur Burg',zu,M]]);sternGross(st);
-    const tx=$('tx').textContent;KF.turm(T.weg,TAG.tag).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});return;
+    card('Tagesturm geschafft',kurz+' '+versuche(T.ts.v)+', '+minuten(T.ts.s)+'.'+(erst?' Belohnung: '+num(g)+' Gold.':''),[[sterne,()=>{},{off:1}],['Nochmal versuchen',nochmal],['Rangliste',()=>{zu();shut();KF.board('turm')}],['Zur Burg',zu,M]]);sternGross(st);
+    const tx=$('tx').textContent;KF.turm(T.weg,T.ts).then(s=>{if($('tx').textContent===tx)$('tx').textContent=tx+' '+s});return;
   }
   if(T.nr<S.tu)return turmNachholen(st,kurz,sterne,zu,nochmal);
   turmMerken(S.tu,Math.max(st,S.tb));const alt=S.tb,g=st>alt?Math.round((50+14*S.L)*((alt?0:1)+.25*(st-alt))):0;if(st>alt){S.gold+=g;S.tz+=st-alt;S.tb=st;if(!alt)S.hx[S.hero]=(S.hx[S.hero]||0)+5+Math.round(S.L/2);save()}
@@ -857,7 +880,7 @@ function alleTuerme(blatt){
 }
 /* ---------- Heldenturm und Arena ---------- */
 var TB={burg:10,kas:10,schm:10,sch:10,mine:1,held:10},TR=['wind','eil','nebel','zwil','wind+eil','nebel+eil','zwil+wind','nebel+zwil','wind+nebel','zwil+eil'];
-function tagesPlan(tag){const n=Math.floor(Date.parse(tag+'T00:00:00Z')/864e5),ks=TR[n*7%10].split('+'),a=ks.map(k=>REGEL.find(r=>r.k===k));return{hero:n%4,th:n*3%8,ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length}}
+function tagesPlan(tag){const n=Math.floor(Date.parse(tag+'T00:00:00Z')/864e5),ks=TR[n*7%10].split('+'),a=ks.map(k=>REGEL.find(r=>r.k===k));return{los:tag>'2027-01-02'?'t'+tag:'',hero:n%4,th:n*3%8,ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length}}
 var wienHeute=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna'}).format(new Date()),tagNr=t=>Math.floor(Date.parse(t+'T00:00:00Z')/864e5),
   montagWien=()=>{const n=tagNr(wienHeute());return new Date((n-(n+3)%7)*864e5).toISOString().slice(0,10)},still=async f=>{try{const d=await f();return d&&!d.fehler?d:null}catch(e){return null}},offen=t=>$('ti').textContent===t&&!$('veil').hidden;
 /* Neu ist eine Wochenregel, die der Spieler noch nicht gesehen hat, und jedes Duellergebnis eines Freundes */
@@ -873,7 +896,7 @@ async function turmMenue(){
     ['Rangliste',()=>{shut();KF.board('turm')},{half:1}],['Schließen',shut,{half:1}]]);
   zeig('Wird geladen …',true);const d=await still(()=>KF.tagHolen());if(!offen('Heldenturm'))return;
   if(!d||!d.turm)return zeig('Dafür brauchst du eine Verbindung zum Server',true);
-  TAG=d;const m=(d.meine||{}).turm;zeig(m?'Dein Bestes: '+m.wert+' Züge, Kraft '+num(m.neben):'Für alle gleich, die wenigsten Züge gewinnen',false,(d.gestern||{}).turm);
+  TAG=d;const m=(d.meine||{}).turm;zeig(m&&m.wert?'Dein Bestes: '+m.wert+' Züge, Kraft '+num(m.neben)+(m.beste?', '+versuche(m.beste):''):'Für alle gleich, die wenigsten Züge gewinnen',false,(d.gestern||{}).turm);
 }
 async function arena(){
   card('Arena','Wird geladen …',[['Schließen',shut]]);const auf=S.L>5;
@@ -888,7 +911,7 @@ async function arena(){
   if(r)wocheGesehen(r.montag);
 }
 /* Wochenprüfung: gleiche Burg für alle, die Regel der Woche kommt vom Server */
-function wochenPlan(w){const a=w.ks.map(k=>REGEL.find(r=>r.k===k)).filter(Boolean);return{hero:w.held,th:w.th,ks:w.ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length,woche:w.montag}}
+function wochenPlan(w){const a=w.ks.map(k=>REGEL.find(r=>r.k===k)).filter(Boolean);return{los:w.montag>='2027-01-04'?'w'+w.montag:'',hero:w.held,th:w.th,ks:w.ks,n:a.map(x=>x.n).join(' + '),d:a.map(x=>x.d).join('. '),hp:a.reduce((p,x)=>p*x.hp,1),z:a.length,woche:w.montag}}
 async function pruefung(){
   card('Wochenprüfung','Wird geladen …',[['Schließen',shut]]);let d;try{d=await KF.pruefungHolen()}catch(e){d=null}
   if($('ti').textContent!=='Wochenprüfung'||$('veil').hidden)return;
@@ -919,7 +942,7 @@ function duellGast(){let g='';try{g=localStorage.getItem('kronfeste_duellgast')|
 function alleZu(){for(const i of ['board','skarte','profil','verlauf','recht','duelle','erfolgseite','map','turm'])$(i).hidden=true;if(mode==='hub')$('hub').hidden=false;shut()}
 var DF={unbekannt:'Dieses Duell gibt es nicht. Prüf bitte den Link oder den Code.',vorbei:'Dieses Duell ist schon abgelaufen.',voll:'Bei diesem Duell sind schon 20 Freunde dabei.',versuche:'Du hast deine drei Versuche schon gespielt.',laeuft:'Ein Freund hat schon gespielt, deine Zeit steht jetzt fest.',offen:'Die erste Zeit steht noch nicht fest. Versuch es etwas später.',zuviele:'Du kannst höchstens zehn Duelle am Tag starten.',oft:'Gerade wird sehr viel gespielt. Bitte versuch es später.'},
   duellFehler=(d,t='Duell')=>card(t,d&&DF[d.fehler]||'Dafür brauchst du eine Verbindung zum Server.',[['Schließen',shut,M]]),
-  duellPlan=d=>({...wochenPlan({ks:d.ks,held:d.held,th:d.th}),woche:null,b:TB,duell:d.code,gegen:d.selbst?null:{nick:d.nick,wert:d.wert}}),
+  duellPlan=d=>({...wochenPlan({ks:d.ks,held:d.held,th:d.th}),woche:null,los:Date.parse(d.bis)>=Date.parse('2027-01-09T23:00:00Z')?'d'+d.code:'',b:TB,duell:d.code,gegen:d.selbst?null:{nick:d.nick,wert:d.wert}}),
   tageBis=b=>{const h=Math.max(1,Math.ceil((new Date(b)-Date.now())/36e5));return h>=48?Math.floor(h/24)+' Tage':h>24?'1 Tag':h===1?'1 Stunde':h+' Stunden'};
 /* Einladung ansehen, danach direkt losspielen */
 async function duellZeigen(code){
@@ -1059,10 +1082,11 @@ function erfolgeStart(){$('ezu').onclick=erfolgeWeg;$('ekonto').onclick=()=>{erf
 var $=i=>document.getElementById(i),KEY='kronfeste1_'+(KF.nick?KF.nick.toLowerCase():'*gast'),R=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>v<a?a:v>b?b:v,num=v=>Math.round(v).toLocaleString('de-DE'),
   /* Große Zahlen in der Schlacht kurz: 68,8 Mio. */
   EINH=['Mio.','Mrd.','Bio.','Brd.','Trio.','Trd.'],kurz=v=>{if(v<999950)return num(v);let i=0;v/=1e6;while(v>=999.95&&i<5){v/=1e3;i++}return v.toLocaleString('de-DE',{maximumFractionDigits:v<99.95?1:0})+'\u00a0'+EINH[i]};
-var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,tn:true,ti:'',ei:{d:'',k:[]},auto:false,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',er:{},know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
+var S={L:1,gold:0,best:0,snd:true,fail:0,hero:0,seen:0,mus:true,fw:true,tn:true,ti:'',ei:{d:'',k:[]},eg:[],ak:[],auto:false,nj:0,tut:0,tip:0,tu:1,tb:0,tz:0,td:'',wo:'',er:{},know:{},hx:[0,0,0,0],st:{},day:{d:'',p:{},c:[]},ts:Date.now(),b:{burg:1,kas:1,schm:1,sch:1,mine:1,held:1}};
+var EIER=['drache','mond','sonne','katze','bull'];
 function sauber(o){
   o=o&&typeof o==='object'?o:{};const z=(v,d,a,b)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):d},g=(v,d,a,b)=>Math.floor(z(v,d,a,b)),r={};
-  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.tn=o.tn==='n'?'n':o.tn!==false;r.ti=/^[0-3]{0,3000}$/.test(o.ti)?o.ti:'';const ei=o.ei&&typeof o.ei==='object'?o.ei:{};r.ei={d:/^\d{4}-\d\d-\d\d$/.test(ei.d)?ei.d:'',k:Array.isArray(ei.k)?['drache','mond','sonne','katze'].filter(x=>ei.k.includes(x)):[]};r.auto=o.auto===true;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.er={};for(const k in o.er&&typeof o.er==='object'?o.er:{})if(EINFO[k])r.er[k]=1;r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
+  r.L=g(o.L,1,1,9999);r.gold=g(o.gold,0,0,1e9);r.best=g(o.best,0,0,3600);r.snd=o.snd!==false;r.mus=o.mus===undefined?r.snd:o.mus!==false;r.fw=o.fw!==false;r.tn=o.tn==='n'?'n':o.tn!==false;r.ti=/^[0-3]{0,3000}$/.test(o.ti)?o.ti:'';const ei=o.ei&&typeof o.ei==='object'?o.ei:{};r.ei={d:/^\d{4}-\d\d-\d\d$/.test(ei.d)?ei.d:'',k:Array.isArray(ei.k)?['drache','mond','sonne','katze'].filter(x=>ei.k.includes(x)):[]};r.eg=EIER.filter(x=>r.ei.k.includes(x)||Array.isArray(o.eg)&&o.eg.includes(x));r.ak=Array.isArray(o.ak)?o.ak.map(Number).filter(x=>x>0&&x<1e9).slice(-20):[];r.auto=o.auto===true;r.nj=g(o.nj,0,0,9999);r.rn=g(o.rn,0,0,9999);r.tut=g(o.tut,0,0,1);r.tip=o.tip===undefined?(r.L>1)+2*(r.L>2)+4*(r.L>3)+8*(r.L>5)+16*(r.L>10):g(o.tip,0,0,63);r.tu=g(o.tu,1,1,99999);r.tb=g(o.tb,0,0,3);r.tz=g(o.tz,0,0,299997);r.td=/^\d{4}-\d\d-\d\d$/.test(o.td)?o.td:'';r.wo=/^\d{4}-\d\d-\d\d$/.test(o.wo)?o.wo:'';r.er={};for(const k in o.er&&typeof o.er==='object'?o.er:{})if(EINFO[k])r.er[k]=1;r.fail=g(o.fail,0,0,99);r.hero=g(o.hero,0,0,3);r.seen=g(o.seen,0,0,1);r.ts=z(o.ts,Date.now(),0,Date.now());
   r.know={};for(const k of [2,3,4])if(o.know&&o.know[k])r.know[k]=1;r.hx=[0,1,2,3].map(i=>g(o.hx&&o.hx[i],0,0,1e7));
   r.st={};for(const k of Object.keys(o.st||{}))if(/^[0-9]{1,4}$/.test(k))r.st[k]=g(o.st[k],0,0,7);
   r.b={};for(const k of ['burg','kas','schm','sch','mine','held'])r.b[k]=g(o.b&&o.b[k],1,1,999);
@@ -1087,9 +1111,9 @@ async function pull(){
     try{
       const n=await CL.doc.get();
       if(!(n.metadata&&n.metadata.fromCache)){
-        const d=n.exists?sauber(n.data()):null;CL.ready=true;if(d)S.er={...d.er,...S.er};
-        if(d&&further(d,S)){S={...S,...d,er:S.er,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};if(mode==='hub'&&!$('hub').hidden)hub();else save()}
-        else{if(d)S.best=Math.max(S.best,d.best||0);save();if((!S.seen||duellCode(false))&&mode==='hub'&&!$('hub').hidden)hub()}
+        const d=n.exists?sauber(n.data()):null;CL.ready=true;if(d){S.er={...d.er,...S.er};S.tip|=d.tip;S.eg=EIER.filter(x=>d.eg.includes(x)||S.eg.includes(x));S.ak=[...new Set([...d.ak,...S.ak])].slice(-20)}
+        if(d&&further(d,S)){S={...S,...d,er:S.er,tip:S.tip,eg:S.eg,ak:S.ak,b:{...S.b,...d.b},best:Math.max(S.best,d.best||0)};save();nachladen()}
+        else{if(d)S.best=Math.max(S.best,d.best||0);save();if(!S.seen||duellCode(false)||tippOffen()||aushangNeu().length)nachladen()}
         return;
       }
     }catch(e){}
@@ -1175,7 +1199,11 @@ function diff(g){return g.hf*.95*Math.pow(1+.25*(g.L-1),2.45)}
 function power(g){return g.n*g.dmg*WEAP[Math.min(g.w,6)][2]*Math.pow(1.3,Math.max(0,g.w-6))*g.rate}
 function hurt(g,v){if(g.guard>0){const a=Math.min(g.guard,v);g.guard-=a;v-=a}if(v>0){addN(g,-v);g.hits++}return v}
 function shieldMax(g){return Math.ceil(6+g.n*.25)}
-function offer(g){return EXTRA.filter(e=>!(e.once&&g.ex[e.k])).sort(()=>Math.random()-.5).slice(0,3)}
+/* In Tagesschlacht, Wochenprüfung und Duellen bekommen alle dieselben Extras in derselben Reihenfolge */
+function offer(g){
+  const A=g.tag&&g.tag.los;if(A){let h=2166136261;for(const x of A+':'+(g.of=(g.of||0)+1))h=Math.imul(h^x.charCodeAt(0),16777619);const z=zufall(h);return EXTRA.map(e=>[z(),e]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).filter(e=>!(e.once&&g.ex[e.k])).slice(0,3)}
+  return EXTRA.filter(e=>!(e.once&&g.ex[e.k])).sort(()=>Math.random()-.5).slice(0,3);
+}
 function take(g,k){
   g.ex[k]=(g.ex[k]||0)+1;g.pick=Math.max(0,g.pick-1);
   if(k==='troop')addN(g,Math.ceil(g.n*.4));if(k==='fast')g.rate*=1.2;if(k==='shield'){g.guard=shieldMax(g);g.gt=15}
@@ -1603,7 +1631,7 @@ var WELT=[
   {s:['#161b3f','#5a5c9c'],sun:'#eef2ff',m:['#343c70','#272e59'],g:['#35426a','#151a31'],t:[['#454a75','#30345a'],['#3b4068','#292d4e'],['#4f5583','#383d67'],['#41386a','#2e2750']],r:'#b3b5d2',p:'#9699bc',w:['#5a5f8b','#8b91bd','#3e4269'],n:'#a8ffe6'},
   {s:['#1c133f','#6a4399'],sun:'#d9c8ff',m:['#402b70','#2e1f55'],g:['#4d3482','#1b1137'],t:[['#7de3ff','#3f9fd0'],['#d58bff','#9a52cf'],['#ff9ad8','#c65aa0'],['#93a4ff','#5c6ad2']],r:'#cabde2',p:'#ab9dca',w:['#6d599c','#a690d6','#483871'],n:'#c9f6ff'},
   {s:['#3c7dad','#ffdfae'],sun:'#fff4d2',m:['#5aa5bd','#3687a5'],g:['#46b0bd','#1b5c79'],t:[['#5aa552','#3b7c3b'],['#8693a1','#5d6978'],['#6cb35a','#458a42'],['#9a8f86','#6e645d']],r:'#eedfb8',p:'#d8c595',w:['#9c8c76','#d2c1a1','#726552'],n:'#ffffff'}];
-var TH=0;
+var TH=0,WAND=null;
 function plant(q,x,y,r,a,b,i){
   if(TH===1){for(let j=0;j<3;j++){const k=r*(1-.24*j),t=y-r*(.35+.55*j);poly(q,[[x-k*.75,t],[x,t-r*.95],[x+k*.75,t]],a);poly(q,[[x+k*.15,t],[x,t-r*.95],[x+k*.75,t]],b)}poly(q,[[x-r*.24,y-r*1.95],[x,y-r*2.4],[x+r*.24,y-r*1.95]],'#ffffff');return}
   if(TH===3){poly(q,[[x-r*.7,y],[x-r*.25,y-r*1.7],[x+r*.1,y-r*2],[x+r*.7,y]],a);poly(q,[[x+r*.1,y],[x+r*.1,y-r*2],[x+r*.7,y]],b);if(i%3===0){q.strokeStyle='#ff7a1f';q.lineWidth=Math.max(1,r*.1);q.beginPath();q.moveTo(x-r*.2,y-r*1.3);q.lineTo(x,y-r*.8);q.lineTo(x-r*.25,y-r*.2);q.stroke()}return}
@@ -1615,7 +1643,7 @@ function plant(q,x,y,r,a,b,i){
   if(TH===2&&i%2){q.strokeStyle=b;q.lineWidth=Math.max(1,r*.09);for(let j=-2;j<3;j++){q.beginPath();q.moveTo(x+j*r*.26,y-r*.8);q.lineTo(x+j*r*.28,y-r*.1);q.stroke()}}
 }
 function paint(q){
-  const F=fest(),B=weltFarben(),N=B.N,V={...WELT[TH],m:B.m,g:B.g,sun:B.sun};
+  const F=fest(),B=weltFarben(),N=B.N,V={...WELT[TH],m:B.m,g:B.g,sun:B.sun};WAND=V.w.map(x=>misch(x,'#12143e',N*.42));
   let g=q.createLinearGradient(0,0,0,hy*1.3);g.addColorStop(0,B.s[0]);g.addColorStop(1,B.s[1]);q.fillStyle=g;q.fillRect(0,0,W,H);if(N>.4)for(let i=0;i<40;i++)el(q,(i*97)%101/101*W,(i*53)%47/47*hy,.7+i%3*.4,.7+i%3*.4,'#ffffffb0');
   if(N<.6)el(q,W*.3,hy*.8,30,30,V.sun);else if(!F)pa(q,`M${W*.3+6} ${hy*.5-20}a21 21 0 1 0 13 32a17 17 0 1 1 -13 -32Z`,'#fff3c4');
   pa(q,`M0 ${hy*1.3}V${hy*.7}L${W*.13} ${hy*.45}L${W*.27} ${hy*.95}L${W*.42} ${hy*.6}L${W*.6} ${hy*1.05}L${W*.8} ${hy*.4}L${W} ${hy*.8}V${hy*1.3}Z`,V.m[0]);
@@ -1628,9 +1656,9 @@ function paint(q){
   poly(q,[[X(-.56,900),Y(900)],[X(.56,900),Y(900)],[X(.56,FZ),Y(FZ)],[X(1.1,FZ),Y(FZ)],[X(1.1,FZ),Y(FZ)+w*.6],[X(1.1,-9),Y(-9)+w],[X(-1.1,-9),Y(-9)+w],[X(-1.1,FZ),Y(FZ)+w*.6],[X(-1.1,FZ),Y(FZ)],[X(-.56,FZ),Y(FZ)]],V.w[2]);
   poly(q,L,V.r);
   q.fillStyle=V.p;for(let r=0;r<34;r++){const z=-6+r*r*.13+r*1.6,k=s(z),m=z<FZ?.95:.45;for(let j=0;j<3;j++){const x=((r*47+j*71)%100/50-1)*m;q.fillRect(X(x,z)-hw*.05*k,Y(z),hw*.11*k,hw*.035*k)}}
-  if(N>.05){q.globalAlpha=F?1:N*.8;const n=q.createLinearGradient(0,hy*.4,0,H);n.addColorStop(0,'rgba(20,22,66,.62)');n.addColorStop(.45,'rgba(20,22,66,.34)');n.addColorStop(1,'rgba(20,22,66,.12)');q.fillStyle=n;q.fillRect(0,hy*.4,W,H);q.globalAlpha=1}
+  if(N>.05){q.globalAlpha=F?1:N*.8;const n=q.createLinearGradient(0,hy*.4,0,H);n.addColorStop(0,'rgba(18,20,62,.68)');n.addColorStop(.45,'rgba(18,20,62,.56)');n.addColorStop(1,'rgba(18,20,62,.46)');q.fillStyle=n;q.fillRect(0,hy*.4,W,H);q.globalAlpha=1}
 }
-function wall(z,x){const k=s(z),h=hw*.13*k,w=hw*.12*k,a=X(x,z),y=Y(z);c.fillStyle=WELT[TH].w[0];c.fillRect(a-w/2,y-h,w,h*1.2);c.fillStyle=WELT[TH].w[1];c.fillRect(a-w*.6,y-h*1.15,w*1.2,h*.3)}
+function wall(z,x){const k=s(z),h=hw*.13*k,w=hw*.12*k,a=X(x,z),y=Y(z);c.fillStyle=WAND[0];c.fillRect(a-w/2,y-h,w,h*1.2);c.fillStyle=WAND[1];c.fillRect(a-w*.6,y-h*1.15,w*1.2,h*.3)}
 function txt(t,x,y,px,f='#fff',o='#3a1626'){c.font=`${px}px "Lilita One",Nunito,sans-serif`;c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';c.lineWidth=px*.2;c.strokeStyle=o;c.strokeText(t,x,y);c.fillStyle=f;c.fillText(t,x,y)}
 function sprite(im,x,z,wd,bob=0){const k=s(z),w=hw*wd*k,h=w*im.height/im.width;c.drawImage(im,X(x,z)-w/2,Y(z)-h*.95-bob*w,w,h)}
 function stern(x,y,r,f){c.fillStyle=f;c.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,q=i%2?r*.45:r;c.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}c.fill()}
@@ -1742,6 +1770,30 @@ function draw(g,now){
 }
 
 /* ---------- Burgszene ---------- */
+var goldZahl=(x,y,n)=>hell(`<g transform="translate(${x} ${y})"><circle r="11" fill="#ffc23d" stroke="#3a1626" stroke-width="2"/><text y="5" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#3a1626">${Math.min(n,9)}</text></g>`),
+  /* Solange der Turm des Tages nicht geschafft ist, steht am Heldenturm eine goldene 1 */
+  turmOffen=()=>S.L>5&&(KF.gast||CL.ready)&&S.td!==wienHeute();
+/* Tafel für Ankündigungen zwischen Kaserne und Schießstand */
+function tafelBild(){
+  const x=78,y=389,n=aushangNeu().length,voll=AUSHANG.length;
+  return`<g role="button" tabindex="0" data-t="tafel" aria-label="Ankündigungen${n?', '+n+' neu':''}"><rect x="${x-36}" y="${y-58}" width="80" height="62" fill="#0000"/><ellipse cx="${x}" cy="${y+1}" rx="27" ry="4.500" fill="#3a162633"/>`+P(`M${x-20} ${y}v-40h5v40ZM${x+15} ${y}v-40h5v40Z`,'#5a3426')+P(`M${x-27} ${y-41}h54v28h-54Z`,'#8a5426')+P(`M${x-23} ${y-37}h46v20h-46Z`,'#b98047')
+    +P(`M${x-31} ${y-41}L${x} ${y-52}L${x+31} ${y-41}v4h-62Z`,'#a32a4c')+P(`M${x} ${y-52}L${x+31} ${y-41}v4h-31Z`,'#7c1f3c')
+    +(voll?`<g transform="rotate(-4 ${x-11} ${y-27})"><rect x="${x-20}" y="${y-35}" width="17" height="16" fill="#fff4e0"/><path d="M${x-17} ${y-30}h11M${x-17} ${y-26.5}h11M${x-17} ${y-23}h7" stroke="#8a7a70" stroke-width="1.300"/></g>`:'')
+    +`<g transform="rotate(5 ${x+11} ${y-27})"><rect x="${x+3}" y="${y-34}" width="16" height="14" fill="#ffe08a"/><path d="M${x+6} ${y-30}h10M${x+6} ${y-26.5}h10M${x+6} ${y-23}h6" stroke="#9a6a20" stroke-width="1.300"/></g>`+(voll?`<circle cx="${x-11.5}" cy="${y-35}" r="1.800" fill="#a32a4c"/>`:'')+`<circle cx="${x+11}" cy="${y-34}" r="1.800" fill="#a32a4c"/>`+(n?goldZahl(x+31,y-45,n):'')+'</g>';
+}
+/* ---------- Ankündigungen ---------- S.ak merkt sich die gelesenen */
+var AUSHANG=[],AUSZEIT=0,aushangNeu=()=>KF.gast||CL.ready?AUSHANG.filter(a=>!S.ak.includes(a.id)):[];
+async function aushangHolen(){
+  if(Date.now()-AUSZEIT<6e5)return;AUSZEIT=Date.now();const d=await still(()=>KF.aushang());if(!Array.isArray(d)){AUSZEIT=Date.now()-54e4;return}
+  const alt=JSON.stringify(AUSHANG);AUSHANG=d;if(alt!==JSON.stringify(d)&&mode==='hub')scene();if(aushangNeu().some(a=>a.wichtig))nachladen();
+}
+function aushangZeigen(a,zurueck){if(!S.ak.includes(a.id)){S.ak=S.ak.filter(i=>AUSHANG.some(x=>x.id===i)).concat(a.id).slice(-20);save();if(mode==='hub')scene()}card(a.titel,a.text,[[zurueck?'Zurück':'Alles klar',zurueck?tafel:shut,M]])}
+function tafel(){
+  if(!AUSHANG.length)return card('Ankündigungen','Hier hängt gerade nichts. Der Bote ist unterwegs, hat aber den Drachen nach dem Weg gefragt.',[['Schließen',shut,M]]);
+  if(AUSHANG.length===1)return aushangZeigen(AUSHANG[0]);const neu=aushangNeu();
+  card('Ankündigungen','Was es in der Kronfeste Neues gibt:',AUSHANG.map(a=>[a.titel,()=>aushangZeigen(a,true),{main:neu.includes(a),sub:(neu.includes(a)?'Neu, ':'')+'vom '+a.am}]).concat([['Schließen',shut]]));
+}
+function aushangWichtig(){const a=aushangNeu().find(a=>a.wichtig);if(!a)return false;aushangZeigen(a);return true}
 /* Arena am Ende des Weges, eine goldene Zahl zeigt Neues */
 function arenaBild(schild,neu){
   const tor=(x,y,w,h,f)=>P(`M${x-w/2} ${y}v${w/2-h}a${w/2} ${w/2} 0 0 1 ${w} 0V${y}Z`,f),el=(x,y,a,b,f)=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}"/>`;
@@ -1751,7 +1803,7 @@ function arenaBild(schild,neu){
     +[[148,508,9],[164,515,11],[236,515,11],[252,508,9]].map(([x,y,w])=>tor(x,y,w,17,'#3a1626')).join('')+tor(200,526,26,29,'#5a3426')+tor(200,526,20,25,'#3a1626')+P('M194 526v-20M200 526v-24M206 526v-20','none','stroke="#7a4a30" stroke-width="2.500"')
     +[142,258].map(x=>P(`M${x-1.5} 468v-26h3v26Z`,'#3a1626')+P(`M${x+1.5} 442l17 6l-17 6Z`,'#ffc23d')).join('')
     +'<g transform="translate(200 474)">'+P('M-15 6L11 -9M15 6L-11 -9','none','stroke="#f4f6fb" stroke-width="3.500" stroke-linecap="round"')+P('M-13 1l5 7M13 1l-5 7','none','stroke="#5a3426" stroke-width="3" stroke-linecap="round"')+'</g></g>'
-    +schild(200,510,'Arena')+(neu?hell(`<g transform="translate(236 502)"><circle r="11" fill="#ffc23d" stroke="#3a1626" stroke-width="2"/><text y="5" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#3a1626">${Math.min(neu,9)}</text></g>`):'')+'</g>';
+    +schild(200,510,'Arena')+(neu?goldZahl(236,502,neu):'')+'</g>';
 }
 var P=(d,f,x='')=>`<path d="${d}" fill="${f}" ${x}/>`;
 function box(x,y,w,h,a,b){return P(`M${x} ${y}h${w}v${h}h${-w}Z`,a)+P(`M${x+w*.62} ${y}h${w*.38}v${h}h${-w*.38}Z`,b)}
@@ -1778,13 +1830,13 @@ function scene(){
   T.forEach(([x,y],i)=>{const [a,b]=C[i%3];o+=P(`M${x-3} ${y}h6v-16h-6Z`,'#5a3426')+`<ellipse cx="${x}" cy="${y-28}" rx="15" ry="19" fill="${a}"/><ellipse cx="${x+5}" cy="${y-26}" rx="9" ry="14" fill="${b}"/>`});
   o+=P('M200 212V545M200 262Q150 262 100 300M200 262Q250 262 305 300M200 405Q150 405 95 448M200 405Q250 405 300 448','none','stroke="#e8c98f" stroke-width="16" stroke-linecap="round"');
   for(const k in SPOT){
-    const [x,y,z]=SPOT[k],l=S.b[k],ok=S.gold>=cost(k)&&!capped(k),f=z*(k==='burg'?1:1+Math.min(l-1,9)*.025),n=`${BLD[k].n} ${l}`,w=n.length*7.4+18,yy=y+(k==='burg'?20:24);
-    o+=`<g role="button" tabindex="0" data-k="${k}" aria-label="${n}, Stufe ${l}">${HINW===1&&k==='kas'?`<ellipse class="puls" cx="${x}" cy="${y-22}" rx="66" ry="56" fill="#ffc23d55" stroke="#ffc23d" stroke-width="5"/>`:''}<ellipse cx="${x}" cy="${y+4}" rx="${k==='burg'?112:50}" ry="12" fill="#3a162633"/><g transform="translate(${x} ${y}) scale(${f})">${ART[k](l)}${licht(k,l,n0)}</g>\u0001<rect x="${x-w/2}" y="${yy-12}" width="${w}" height="23" rx="11" fill="#3a1626"/><text x="${x}" y="${yy+4.5}" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#fff4e0">${n}</text>${ok?`<g transform="translate(${k==='sch'?x-w/2-4:x+w/2+4} ${yy-8})"><circle r="11" fill="#ffc23d"/><path d="M0 -6L6 1H2.500V6H-2.500V1H-6Z" fill="#3a1626"/></g>`:''}\u0002</g>`;
+    const [x,y,z]=SPOT[k],l=S.b[k],ok=S.gold>=cost(k)&&!capped(k),f=z*(k==='burg'?1:1+Math.min(l-1,9)*.025),n=`${BLD[k].n} ${l}`,w=n.length*7.4+18,yy=y+(k==='burg'?20:24);if(k==='sch')o+=tafelBild();
+    o+=`<g role="button" tabindex="0" data-k="${k}" aria-label="${n}, Stufe ${l}"><ellipse cx="${x}" cy="${y+4}" rx="${k==='burg'?112:50}" ry="12" fill="#3a162633"/><g transform="translate(${x} ${y}) scale(${f})">${ART[k](l)}${licht(k,l,n0)}</g>\u0001<rect x="${x-w/2}" y="${yy-12}" width="${w}" height="23" rx="11" fill="#3a1626"/><text x="${x}" y="${yy+4.5}" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#fff4e0">${n}</text>${ok?`<g transform="translate(${k==='sch'?x-w/2-4:x+w/2+4} ${yy-8})"><circle r="11" fill="#ffc23d"/><path d="M0 -6L6 1H2.500V6H-2.500V1H-6Z" fill="#3a1626"/></g>`:''}\u0002</g>`;
   }
   o+='@3';
   /* Heldenturm ab fünf eroberten Gebieten, Arena von Anfang an */
   const auf=S.L>5,schild=(x,y,t)=>{const w=t.length*7.4+16;return'\u0001'+`<rect x="${x-w/2}" y="${y-12}" width="${w}" height="23" rx="11" fill="#3a1626"/><text x="${x}" y="${y+4.5}" text-anchor="middle" font-family="'Lilita One',Nunito,sans-serif" font-size="14" fill="#fff4e0">${t}</text>`+'\u0002'};
-  o+=`<g role="button" tabindex="0" data-t="turm" aria-label="Heldenturm" transform="translate(-2 -9)"><rect x="8" y="118" width="76" height="118" fill="#0000"/><ellipse cx="46" cy="212" rx="30" ry="8" fill="#3a162633"/>`+box(28,136,36,76,'#cfc3dd','#9b8bb5')+P('M24 132h44v9h-44Z','#7f6f9c')+P('M23 133L46 98L69 133Z',auf?'#5b3a9e':'#6b6278')+P('M52 133L46 98L69 133Z',auf?'#432878':'#544c60')+[154,172].map(y=>P(`M42 ${y+8}v-7q4 -7 8 0v7Z`,'#3a1626')).join('')+P('M39 212v-13q7 -10 14 0v13Z','#3a1626')+(auf&&n0>.3?hell([154,172].map(y=>`<path d="M42 ${y+8}v-7q4 -7 8 0v7Z" fill="#ffd76a"/><ellipse cx="46" cy="${y+4}" rx="10" ry="9" fill="#ffc23d33"/>`).join('')):'')+schild(46,226,auf?'Turm '+S.tu:'Turm')+'</g>';
+  o+=`<g role="button" tabindex="0" data-t="turm" aria-label="Heldenturm${turmOffen()?', Turm des Tages offen':''}" transform="translate(-2 -9)"><rect x="8" y="118" width="76" height="118" fill="#0000"/><ellipse cx="46" cy="212" rx="30" ry="8" fill="#3a162633"/>`+box(28,136,36,76,'#cfc3dd','#9b8bb5')+P('M24 132h44v9h-44Z','#7f6f9c')+P('M23 133L46 98L69 133Z',auf?'#5b3a9e':'#6b6278')+P('M52 133L46 98L69 133Z',auf?'#432878':'#544c60')+[154,172].map(y=>P(`M42 ${y+8}v-7q4 -7 8 0v7Z`,'#3a1626')).join('')+P('M39 212v-13q7 -10 14 0v13Z','#3a1626')+(auf&&n0>.3?hell([154,172].map(y=>`<path d="M42 ${y+8}v-7q4 -7 8 0v7Z" fill="#ffd76a"/><ellipse cx="46" cy="${y+4}" rx="10" ry="9" fill="#ffc23d33"/>`).join('')):'')+schild(46,226,auf?'Turm '+S.tu:'Turm')+(turmOffen()?goldZahl(80,206,1):'')+'</g>';
   o+=arenaBild(schild,arenaNeu());
   const rn=ready();$('tn').hidden=!rn;$('tn').textContent=rn;
   $('pbild').src=portrait(stufe());
@@ -1802,49 +1854,70 @@ function card(t,x,acts,pic){
   $('veil').hidden=false;$('card').scrollTop=0;
 }
 var shut=()=>{$('veil').hidden=true},M={main:1};
-/* ---------- Hinweise für neue Spieler ---------- jeder erscheint einmal, S.tip merkt sich welche */
-var STILL=false,HINW=0,WDH=false;
+/* ---------- Hinweise für neue Spieler ---------- jeder erscheint einmal, S.tip merkt sich welche.
+   RUND ist die wiederholte Einführung: Sie zeigt alle Hinweise nacheinander und lässt S.tip in Ruhe */
+var STILL=false,HINW=0,WDH=false,RUND=null,ZEIG=null,HOL=false;
 function heim(){STILL=true;hub();STILL=false;shut()}
 var TIPP=[
-  [2,2,'Landkarte und Sterne',()=>'In jedem Gebiet gibt es drei Sterne: für den Sieg, für Tempo und für wenige Treffer. Sterne bringen dir jede Stunde Gold und Ruhm für deinen Rang. Fehlende holst du auf der Landkarte nach.',['Zur Landkarte',()=>{shut();map()}]],
-  [4,3,'Belagerung',()=>'Hier kommen endlos Gegner. Halte so lange durch, wie du kannst. Deine beste Zeit '+(KF.nick?'kommt in den Highscore.':'kommt in den Highscore, sobald du ein Konto hast.'),['Belagerung starten',()=>start('endlos')]],
-  [32,4,'Die Arena',()=>S.tip&8?'„Heute“ ist umgezogen. Wochenprüfung, Tagesschlacht und Duelle findest du jetzt in der Arena vor deiner Burg, den Turm des Tages im Heldenturm links neben der Burg. Eine goldene Zahl an der Arena zeigt dir, wenn es Neues gibt.':'Hier zählt nur dein Können, denn alle kämpfen mit derselben Burg. Miss dich in der Wochenprüfung oder fordere Freunde heraus. Eine goldene Zahl zeigt dir, wenn es Neues gibt.',['Zur Arena',()=>arena()]],
-  [8,5,'Der Heldenturm',()=>'Links neben deiner Burg ist der Heldenturm jetzt offen, ein Rätsel zum Knobeln. Dort wartet auch jeden Tag ein Turm, der für alle gleich ist. In der Arena kannst du ab jetzt die Tagesschlacht spielen.',['Zum Heldenturm',()=>{shut();extra('turm')}]],
-  [16,10,'Sonderregeln',()=>'Ab jetzt hat jedes Gebiet eine Sonderregel. Im nächsten ist es '+regel(S.L).n+'. '+regel(S.L).d+'. Du siehst die Regel in der Schlacht oben unter dem Gebietsnamen.',['Verstanden',()=>shut()]]];
-var tippOffen=()=>(!(S.tip&1)&&S.L>1)||TIPP.some(t=>!(S.tip&t[0])&&S.L>t[1]);
+  [2,2,()=>'Auf der Landkarte holst du dir fehlende Sterne nach. Jeder Stern bringt dir jede Stunde Gold und dazu Ruhm für deinen Rang.',()=>$('tomap')],
+  [4,3,()=>'In der Belagerung kommen endlos Gegner. Halte so lange durch, wie du kannst. Deine beste Zeit kommt in den Highscore'+(KF.nick?'.':', sobald du ein Konto hast.'),()=>$('siege')],
+  [32,4,()=>'In der Arena kämpfen alle mit derselben Burg, hier zählt nur dein Können. Eine goldene Zahl zeigt dir, wenn es Neues gibt.',()=>$('scene').querySelector('[data-t=arena]')],
+  [8,5,()=>'Der Heldenturm ist offen, ein Rätsel zum Knobeln. Jeden Tag wartet dort auch ein Turm, der für alle gleich ist.',()=>$('scene').querySelector('[data-t=turm]')],
+  [16,10,()=>'Jedes Gebiet hat jetzt eine Sonderregel. Im nächsten ist es '+regel(S.L).n+'. '+regel(S.L).d+'.',()=>$('fight')]];
+var gesehen=b=>(RUND===null?S.tip:RUND)&b,merkTipp=b=>{if(RUND!==null)RUND|=b;else if(!(S.tip&b)){S.tip|=b;save()}};
+var tippOffen=()=>(!gesehen(1)&&S.L>1)||TIPP.some(t=>!gesehen(t[0])&&S.L>t[1]);
 function tippZeigen(){
-  const t=TIPP.find(t=>!(S.tip&t[0])&&S.L>t[1]);if(!t)return false;S.tip|=t[0];save();
-  card(t[2],t[3](),[[t[4][0],t[4][1],M]].concat(t[0]===16?[]:[['Später',shut]]));return true;
+  const t=TIPP.find(t=>!gesehen(t[0])&&S.L>t[1]);if(!t){RUND=null;return false}merkTipp(t[0]);
+  zeigAuf(t[3],t[2](),RUND===null?'Später':'Weiter',()=>{zeigAus();if(RUND!==null)tippZeigen()},{tipp:1});return true;
 }
+/* Ziel hell mit goldenem Rahmen und Pfeil, alles andere abgedunkelt. Durch das Loch lässt sich das Ziel antippen */
+function zeigAuf(ziel,text,knopf,weiter,o={}){ZEIG={ziel,weiter,...o};$('hintt').textContent=text;$('hintx').textContent=knopf;zeigRuck()}
+function zeigAus(){ZEIG=null;for(const i of ['schein','rahmen','zeiger','hint'])$(i).hidden=true}
+var EBENEN=['map','board','skarte','turm','duelle','erfolgseite','verlauf','recht','profil','meld','teil','login','codebox'],
+  freiHub=()=>mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&EBENEN.every(i=>$(i).hidden);
+/* Was vom Server kommt, wartet, bis kein Fenster mehr offen ist */
+function nachladen(){if(freiHub()&&!ZEIG)return hub();HOL=true;if(mode==='hub')scene()}
+function zeigRuck(){
+  if(HOL&&freiHub()&&!ZEIG){HOL=false;hub()}
+  if(!ZEIG)return;const z=ZEIG,e=z.ziel(),an=e&&(z.kampf?mode==='zeig':freiHub());
+  if(!an){const r=z.tipp&&RUND!==null;if(z.tipp){zeigAus();if(r)HOL=true}else for(const i of ['schein','rahmen','zeiger','hint'])$(i).hidden=true;return}
+  for(const i of ['schein','rahmen','zeiger','hint'])$(i).hidden=false;
+  const q=e.getBoundingClientRect(),m=5,B=innerWidth,H=innerHeight,x=Math.max(4,q.left-m),y=Math.max(4,q.top-m),w=Math.min(B-4,q.right+m)-x,h=Math.min(H-4,q.bottom+m)-y,r=Math.min(18,w/2,h/2),c=`M0 0H${B}V${H}H0ZM${x+r} ${y}h${w-2*r}a${r} ${r} 0 0 1 ${r} ${r}v${h-2*r}a${r} ${r} 0 0 1 ${-r} ${r}h${2*r-w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2*r-h}a${r} ${r} 0 0 1 ${r} ${-r}Z`,k=c+innerHeight;
+  if(z.k===k)return;z.k=k;$('schein').style.clipPath=`path(evenodd,"${c}")`;
+  Object.assign($('rahmen').style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',borderRadius:r+'px'});
+  const t=$('hint').offsetHeight,oben=y>t+58;$('zeiger').className=oben?'':'hoch';Object.assign($('zeiger').style,{left:clamp(x+w/2-15,6,B-36)+'px',top:(oben?y-40:y+h+8)+'px'});$('hint').style.top=clamp(oben?y-46-t:y+h+46,8,Math.max(8,H-t-8))+'px';
+}
+/* Alles auf einmal beenden, auch die Hinweise, die erst später kämen */
+function einfEnde(){RUND=null;S.tip=63;S.tut=1;save();HINW=0;zeigAus();if(G&&G.tut){lehrAus();if(mode==='zeig')mode='play'}}
 function hinweis(n){
-  HINW=n;$('hint').hidden=!n;$('hint').classList.toggle('eins',n===1);$('fight').classList.toggle('ruf2',n===2);
-  $('hintt').textContent=n===1?'Mit deinem Gold baust du die Burg aus. Tipp auf die Kaserne, dann startest du mit mehr Soldaten.':n===2?'Sehr gut! Ein gelber Pfeil zeigt, was du dir leisten kannst. Ohne Ausbau wird es bald zu schwer. Danach geht es weiter mit „Angriff“.':'';
-  $('hintx').textContent=n===2?'Alles klar':'Überspringen';
+  HINW=n;$('fight').classList.toggle('ruf2',n===2);if(!n)return zeigAus();
+  if(n===1)zeigAuf(()=>$('scene').querySelector('[data-k=kas]'),'Mit deinem Gold baust du die Burg aus. Tipp auf die Kaserne, dann startest du mit mehr Soldaten.','Überspringen',()=>{merkTipp(1);hinweis(0);if(RUND!==null)tippZeigen()});
+  else zeigAuf(()=>$('fight'),'Sehr gut! Ein gelber Pfeil zeigt, was du dir leisten kannst. Ohne Ausbau wird es bald zu schwer. Mit „Angriff“ geht es weiter.','Alles klar',()=>{hinweis(0);if(RUND!==null)tippZeigen()});
 }
-function ausbauHinweis(){if(S.tip&1||S.L<2)return false;if(S.gold<cost('kas')||capped('kas')){S.tip|=1;return false}hinweis(1);scene();return true}
+function ausbauHinweis(){if(gesehen(1)||S.L<2)return false;if(S.gold<cost('kas')||capped('kas')){merkTipp(1);return false}hinweis(1);return true}
 /* Nach einer Niederlage: welches Gebäude bringt je Gold am meisten? */
 function helfer(){
   const w=k=>{const l=S.b[k];return(k==='kas'?.5/(l+1):k==='schm'?.1/(1+.1*(l-1)):.06/(1+.06*(l-1)))/cost(k)},A=['kas','schm','sch'];
   const k=A.filter(k=>!capped(k)&&S.gold>=cost(k)).sort((a,b)=>w(b)-w(a))[0];if(k)return k;
   return A.every(capped)&&S.gold>=cost('burg')?'burg':null;
 }
-function nochmalLernen(){S.tip=0;WDH=true;shut();start('level',1)}
+function nochmalLernen(){RUND=0;WDH=true;shut();start('level',1)}
 function hub(){
   mode='hub';$('battle').hidden=true;$('map').hidden=true;$('hub').hidden=false;shut();if(G)tally(G);
   const m=clamp((Date.now()-S.ts)/6e4,0,480),e=KF.nick||KF.gast?Math.floor(m*income()):0;G=null;if(e>0){S.gold+=e;S.ts=Date.now()}save();scene();KF.pruefen();
-  if(HINW)hinweis(0);duellNeues();erfolgeSehen();
+  HOL=false;hinweis(0);duellNeues();erfolgeSehen();aushangHolen();
   if(KF.nick&&KF.nachricht)card('Nachricht der Spielleitung',KF.nachricht,[['Verstanden',()=>{KF.gelesen();shut()},M]]);
   else if((KF.gast||KF.nick)&&duellCode(false)&&(KF.gast||CL.ready)&&duellHub());
-  else if((KF.gast||KF.nick)&&neuigkeit());
+  else if((KF.gast||KF.nick)&&neuigkeit()){if(aushangNeu().some(a=>a.wichtig))HOL=true}
   else if(!STILL&&ERFMELD.length&&erfolgMelden());
-  else if((KF.gast||KF.nick)&&!STILL&&(neujahr()||ausbauHinweis()||tippZeigen()));
+  else if((KF.gast||KF.nick&&CL.ready)&&!STILL&&(aushangWichtig()||neujahr()||ausbauHinweis()||tippZeigen()));
   else if(m>=10&&e>=20)card('Willkommen zurück','Goldmine und Gebiete haben '+num(e)+' Gold gebracht.',[['Einsammeln',shut,M]]);
   else if(!S.seen&&(KF.gast||KF.nick&&CL.ready)){S.seen=1;save();card('Willkommen in der Kronfeste','Erobere Gebiete, hol Gold und bau deine Burg aus. Alles baut sofort, es gibt keine Wartezeiten und nichts zu kaufen.',[['Los geht’s',shut,M]])}
 }
 function build(k){
   const b=BLD[k],l=S.b[k],c=cost(k),cap=capped(k),A=[];
   const fehlt=c-S.gold,mine=Math.ceil(fehlt/income()),leer=k==='held'&&heldVoll(S.hero);
-  A.push([cap?'Zuerst die Burg ausbauen':S.gold<c?'Noch '+num(c-S.gold)+' Gold nötig':'Ausbauen für '+num(c)+' Gold',()=>{if(cap)return build('burg');if(buy(k)){audio();snd('build');if(!(S.tip&1)||HINW===1){S.tip|=1;save();hinweis(2)}scene();build(k)}},{main:!leer,off:!cap&&S.gold<c,sub:cap?'Mehr erlaubt deine Burg noch nicht':S.gold<c?'Mine und Sterne: etwa '+(mine<60?mine+(mine===1?' Minute':' Minuten'):dauer(mine*60)):''}]);
+  A.push([cap?'Zuerst die Burg ausbauen':S.gold<c?'Noch '+num(c-S.gold)+' Gold nötig':'Ausbauen für '+num(c)+' Gold',()=>{if(cap)return build('burg');if(buy(k)){audio();snd('build');if(!gesehen(1)||HINW===1){merkTipp(1);hinweis(2)}scene();build(k)}},{main:!leer,off:!cap&&S.gold<c,sub:cap?'Mehr erlaubt deine Burg noch nicht':S.gold<c?'Mine und Sterne: etwa '+(mine<60?mine+(mine===1?' Minute':' Minuten'):dauer(mine*60)):''}]);
   if(k==='held')HERO.forEach((h,i)=>{const lock=S.b.burg<h.b;const x=S.hx[i]||0,v=hlv(i),lo=20*v*(v-1);A.push([h.n+' Stufe '+v+(S.hero===i?' (aktiv)':''),()=>{S.hero=i;save();build(k)},{on:S.hero===i,off:lock,img:FACE(i),sub:lock?'Ab Burg Stufe '+h.b:heldText(i),fort:lock?null:[(x-lo)/(40*v),num(x-lo)+' von '+num(40*v)+' bis Stufe '+(v+1)]}])});
   A.push(['Schließen',shut]);
   card(b.n+' Stufe '+l,b.d(l,cap?0:l+1)+'.'+(leer?' '+HERO[S.hero].n+' bringt das nichts mehr, '+(S.hero===1?'sein Pfeilsturm':'ihr Frosthauch')+' dauert schon so lange wie möglich.':''),A,k==='sch'?zielBild(l):null);if(k==='sch')$('pic').dataset.ziel='1';
@@ -1892,7 +1965,7 @@ function place(l){
 }
 function start(m,L,tag){
   if(KF.muss){card('Bitte aktualisieren','Es gibt eine neue Version von Kronfeste. Lade sie, damit deine Schlachten zählen. Dein Spielstand bleibt erhalten.',[['Jetzt aktualisieren',KF.laden,M]]);return}
-  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();if(HINW)hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','erfolgseite','verlauf','recht','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;COOLT=-1;$('skill').classList.remove('bereit');$('auto').hidden=!autoDarf(G);autoZeigen();KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
+  audio();frisch();if(G)tally(G);G=newRun(m,m==='level'?L||S.L:tag?10:Math.max(1,Math.min(S.L,10)),tag);mode='play';endT=acc=0;shut();hinweis(0);if(m==='level'&&G.L===1&&(S.L===1&&!S.tut||WDH))lehre(0);else lehrAus();WDH=false;for(const i of ['hub','map','board','skarte','turm','duelle','erfolgseite','verlauf','recht','profil'])$(i).hidden=true;$('battle').hidden=false;$('skill').hidden=false;COOLT=-1;$('skill').classList.remove('bereit');$('auto').hidden=!autoDarf(G);autoZeigen();KF.schlacht(G);if(m==='endlos')KF.begin(G);$('skn').textContent=HERO[G.hero].s.replace('-','-\n');TH=G.th;size();
 }
 function choose(){
   mode='wahl';drag=null;snd('weapon');
@@ -1917,12 +1990,15 @@ var LEHRE=[
   {x:.76,t:'Zieh deinen Trupp nach rechts. Jedes Fass dort bringt dir neue Soldaten.',ok:g=>g.cr[1]>=2},
   {x:-.76,t:'Jetzt nach links. Fässer mit Bogen machen deine Pfeile stärker.',ok:g=>g.w>=1},
   {x:0,t:'Gegner kommen über die Mitte. Stell dich vor sie, bevor sie deinen Trupp erreichen.',ok:g=>g.kills>=4},
-  {t:'Gegen viele Gegner und Bosse hilft dein Held. Tipp auf den runden Knopf rechts unten.',ok:g=>g.sk>0},
+  {t:'Gegen viele Gegner und Bosse hilft dein Held. Tipp auf den runden Knopf rechts unten.',ok:g=>g.sk>0&&(g.tut.z=g.tut.z||g.t)+1.2<g.t},
+  {auto:1,t:'Auf „Auto“ setzt dein Held seine Kraft beim Angriff selbst ein. In Belagerung und Arena entscheidest immer du.',ok:()=>false},
   {t:'Gut gemacht! Besiege drei Bosse, dann gehört das Gebiet dir.',ok:g=>g.t>g.tut.t+4.5}];
 function lehrAus(){if(G)G.tut=null;$('tut').hidden=true;$('skill').classList.remove('ruf')}
 function lehre(i){
   if(i>=LEHRE.length){S.tut=1;save();return lehrAus()}
-  const q=LEHRE[i];G.tut={i,x:q.x,halt:i<4,t:G.t};if(i===3)G.cool=0;$('tutt').textContent=q.t;$('tut').hidden=false;$('skill').classList.toggle('ruf',i===3);
+  const q=LEHRE[i];G.tut={i,x:q.x,halt:i<4,t:G.t,auto:q.auto};if(i===3)G.cool=0;$('tutt').textContent=q.t;$('tut').hidden=!!q.auto;$('skill').classList.toggle('ruf',i===3);
+  /* Beim Auto-Knopf hält die Schlacht kurz an */
+  if(q.auto){hud();mode='zeig';zeigAuf(()=>$('auto'),q.t,'Weiter',()=>{zeigAus();mode='play';lehre(i+1)},{kampf:1})}
 }
 function lehrer(){const u=G.tut,q=LEHRE[u.i];if(u.halt&&(q.x!=null?Math.abs(G.x-q.x)<.24:G.sk>0))u.halt=false;if(q.ok(G))lehre(u.i+1)}
 var ADR='kronfeste.vui.cool';
@@ -1961,7 +2037,7 @@ function finish(){
     S.st[g.L]=m1;S.gold+=bonus;S.day.p.stars=(S.day.p.stars||0)+ns;S.L=Math.max(S.L,g.L+1);S.fail=0;save();
     uhr();const bo=c-g.loot-60-18*g.L;
     card(re?a+' verteidigt':a+' erobert','Du bekommst '+num(c+bonus)+' Gold'+(re?'. Beim Wiederholen ist die Beute kleiner':', davon '+num(g.loot)+' Beute, '+num(60+18*g.L)+' für die Eroberung, '+num(bonus)+(ns===1?' für den Stern':' für '+ns+' Sterne')+(bo>0?' und '+num(bo)+' Bonus der Goldmine':''))+'. Größter Trupp: '+num(g.peak)+'.'+(rank()!==old?' Du bist jetzt '+rank()+'!':'')+up,
-      STAR.map(([b,n])=>[(mk1&b?'★ ':'☆ ')+n+(b===4&&!(mk1&4)?' ('+g.hits+')':b===2&&!(mk1&2)?' ('+zehntel(g.t,true)+')':''),()=>{},{off:1}]).concat([['Zur Burg',hub,M],re?['Zur Landkarte',()=>{heim();map()}]:['Weiter nach '+area(S.L),()=>start('level')]].slice(0,tippOffen()?1:2)),rank()!==old?portrait(stufe()):null);sternKlang(bits(mk1),rank()!==old);
+      STAR.map(([b,n])=>[(mk1&b?'★ ':'☆ ')+n+(b===4&&!(mk1&4)?' ('+g.hits+')':b===2&&!(mk1&2)?' ('+zehntel(g.t,true)+')':''),()=>{},{off:1}]).concat([['Zur Burg',hub,M],re?['Zur Landkarte',()=>{heim();map()}]:['Weiter nach '+area(S.L),()=>start('level')]]),rank()!==old?portrait(stufe()):null);sternKlang(bits(mk1),rank()!==old);
   }else if(g.mode==='level'){
     S.fail++;save();const o=g.boss.find(o=>o.fin),h=helfer();
     card('Zurückgeschlagen',(o?DER[g.th]+' '+CHEF[g.th]+' hatte noch '+Math.ceil(o.hp/o.max*100)+' % Leben. ':'')+'Du nimmst trotzdem '+num(c)+' Gold mit. '+(g.L===S.L?'Beim nächsten Versuch kämpft dein Trupp stärker.':'')+(h?' Am meisten hilft dir jetzt '+{kas:'die Kaserne',schm:'die Schmiede',sch:'der Schießstand',burg:'eine größere Burg'}[h]+'.':S.L>1?' Mehr Gold bekommst du auch, wenn du ein erobertes Gebiet wiederholst.':'')+up,h?[[BLD[h].n+' ausbauen',()=>{heim();build(h)},M],['Nochmal angreifen',again],['Zur Burg',hub]]:[['Zur Burg',hub,M],['Nochmal angreifen',again]]);
@@ -1980,10 +2056,10 @@ function uhr(){
   const weg=G.hits>STERNTREFFER;$('tref').className=weg?'zu':G.over>0?'gold':G.hits===STERNTREFFER?'knapp':'';$('treft').textContent=(weg?'☆ ':'★ ')+G.hits;$('trefz').textContent=' / '+STERNTREFFER+' Treffer';
 }
 /* Auto löst die Heldenkraft beim Angriff aus, sobald es sich lohnt. In Belagerung und Arena zählt der eigene Einsatz */
-var autoDarf=g=>g.mode==='level'&&!g.tut,autoBereit=g=>S.auto&&autoDarf(g)&&g.cool<=0&&!g.over&&!g.pick&&(g.boss.some(o=>o.hp>0&&o.z<70)||g.en.some(e=>e.z<26)||g.en.reduce((n,e)=>n+(e.z<60),0)>=6),COOLT=-1;
+var autoDarf=g=>g.mode==='level'&&(!g.tut||!!g.tut.auto),autoBereit=g=>S.auto&&!g.tut&&autoDarf(g)&&g.cool<=0&&!g.over&&!g.pick&&(g.boss.some(o=>o.hp>0&&o.z<70)||g.en.some(e=>e.z<26)||g.en.reduce((n,e)=>n+(e.z<60),0)>=6),COOLT=-1;
 function autoZeigen(){$('auto').textContent=S.auto?'Auto an':'Auto aus';$('auto').className=S.auto?'an':'';$('auto').setAttribute('aria-pressed',S.auto)}
 function hud(){
-  const cs=Math.max(0,Math.ceil(G.cool-.001));if(cs!==COOLT){const vor=COOLT;COOLT=cs;$('skz').textContent=cs||'';$('skill').classList.toggle('laedt',cs>0);$('skill').classList.toggle('bereit',!cs&&vor===1)}
+  const cs=Math.max(0,Math.ceil(G.cool-.001));if(cs!==COOLT){const vor=COOLT;COOLT=cs;$('skz').textContent=cs||'';$('skill').classList.toggle('laedt',cs>0);$('skill').classList.toggle('bereit',!cs&&vor===1);if(!cs&&vor===1&&!(S.auto&&autoDarf(G)))klang('bereit')}
   if($('auto').hidden===autoDarf(G))$('auto').hidden=!autoDarf(G);
   uhr();
   const a=G.mode==='level'?area(G.L):(G.tag?G.tag.duell?'Duell ':G.tag.woche?'Wochenprüfung ':'Tagesschlacht ':'Belagerung ')+Math.floor(G.t)+' s',b='+'+num(G.loot)+' Gold',f=G.boss.find(o=>o.fin);
@@ -2001,8 +2077,8 @@ function frame(ms){
       if(G.tut)lehrer();acc+=dt;while(acc>=1/60){step(G,1/60);acc-=1/60}if(autoBereit(G))skill(G);
       if(G.mode==='endlos')KF.tick(G);hud();if(G.over){endT+=dt;if(endT>1.2)finish()}else if(G.pick)choose();
     }
-    if(mode!=='pause'&&mode!=='wahl'){for(const f of G.fx)f.a+=dt;G.fx=G.fx.filter(f=>f.a<f.life)}
-    if(G)draw(G,mode==='pause'||mode==='wahl'?0:now);
+    if(mode!=='pause'&&mode!=='wahl'&&mode!=='zeig'){for(const f of G.fx)f.a+=dt;G.fx=G.fx.filter(f=>f.a<f.life)}
+    if(G)draw(G,mode==='pause'||mode==='wahl'||mode==='zeig'?0:now);
   }
   if(!G&&($('hub').classList.contains('silvester')!==fest()||HIMZ!==Math.floor(Date.now()/12e4)&&$('veil').hidden))scene();
   if(!G&&!calm)hubFeuer(now);
@@ -2022,8 +2098,8 @@ for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag&&
 cv.addEventListener('contextrestored',()=>{VERL=true});addEventListener('pageshow',e=>{if(e.persisted)VERL=true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){VERL=true;KF.pruefen()}if(AC)document.hidden?AC.suspend():AC.resume();if(document.hidden)pause();else if(CL.ready&&!CL.dirty&&!CL.busy&&mode==='hub'&&!$('hub').hidden&&$('veil').hidden&&$('map').hidden)pull()});
 $('scene').addEventListener('click',e=>{const g=e.target.closest('[data-k],[data-t]');if(g)klang(g.dataset.k||g.dataset.t);if(g)g.dataset.t?extra(g.dataset.t):build(g.dataset.k)});
-function extra(t){if(t==='arena')return arena();if(S.L<6)return card('Heldenturm','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);turmMenue()}
-$('tuzu').onclick=()=>{T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];turmZeichnen()}};$('rlink').onclick=rechtZeigen;$('rzu').onclick=()=>{$('recht').hidden=true};$('vzu').onclick=()=>{$('verlauf').hidden=true};
+function extra(t){if(t==='tafel')return tafel();if(t==='arena')return arena();if(S.L<6)return card('Heldenturm','Das öffnet sich, sobald du 5 Gebiete erobert hast.',[['Schließen',shut,M]]);turmMenue()}
+$('tuzu').onclick=()=>{tagMerken();T=null;$('turm').hidden=true;shut();hub()};$('tzur').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg.pop();tagMerken();turmZeichnen()}};$('tneu').onclick=()=>{if(T&&!T.fertig&&!T.lauf){T.weg=[];tagMerken();turmZeichnen()}};$('rlink').onclick=rechtZeigen;$('rzu').onclick=()=>{$('recht').hidden=true};$('vzu').onclick=()=>{$('verlauf').hidden=true};
 $('veil').addEventListener('click',e=>{if(e.target===$('veil')&&mode==='hub')shut()});
 /* Farbe der Statusleiste am Handy: was ganz oben am Bildschirm liegt, samt halbdurchsichtiger Ebenen */
 var LEI='',LEIQ=0;
@@ -2041,11 +2117,11 @@ function leiste(){
 var leisteBald=()=>{if(!LEIQ)LEIQ=requestAnimationFrame(leiste)};
 new MutationObserver(leisteBald).observe(document.body,{attributes:true,attributeFilter:['hidden','class'],subtree:true});addEventListener('resize',leisteBald);addEventListener('scroll',leisteBald,{capture:true,passive:true});leisteBald();
 function icons(){const a=S.snd||S.mus;$('wave').style.display=a?'':'none';$('snd').setAttribute('aria-label',a?'Ton aus':'Ton an')}
-$('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio();save();icons()};$('opt').onclick=optionen;$('hintx').onclick=()=>{S.tip|=1;save();hinweis(0);scene()};$('tzu').onclick=()=>{$('teil').hidden=true};$('tutx').onclick=()=>lehre(9);
+$('pause').onclick=pause;$('snd').onclick=()=>{S.snd=S.mus=!(S.snd||S.mus);audio();save();icons()};$('opt').onclick=optionen;$('hintx').onclick=()=>{if(ZEIG)ZEIG.weiter()};$('hinte').onclick=$('tutende').onclick=einfEnde;$('tzu').onclick=()=>{$('teil').hidden=true};$('tutx').onclick=()=>lehre(9);
 for(const t of ['pointerup','click'])addEventListener(t,()=>{if(!AC||AC.state!=='running')audio()},true);
-$('auto').onclick=()=>{S.auto=!S.auto;save();autoZeigen();snd('gate')};$('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
+$('auto').onclick=()=>{S.auto=!S.auto;save();autoZeigen();snd('gate');if(mode==='zeig'&&ZEIG)ZEIG.weiter()};$('skill').onpointerdown=e=>{e.preventDefault();if(mode==='play')skill(G)};
 $('fight').onclick=()=>start('level');$('tomap').onclick=map;$('home').onclick=hub;$('tasks').onclick=tasks;$('land').addEventListener('click',e=>{const g=e.target.closest('[data-l]');if(g)place(+g.dataset.l)});$('siege').onclick=()=>start('endlos');geheimStart();
-addEventListener('resize',()=>{if(G)size()});duelleStart();erfolgeStart();size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
+addEventListener('resize',()=>{if(G)size();zeigRuck()});setInterval(()=>{zeigRuck();if(freiHub())aushangHolen()},200);duelleStart();erfolgeStart();size();icons();hub();if(!KF.gast)status('load');cloud();requestAnimationFrame(frame);
 </script>
 </body>
 </html>

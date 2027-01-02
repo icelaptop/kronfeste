@@ -30,11 +30,13 @@ var KL={
   falk(c,o,t){for(let i=0;i<7;i++){const w=i*.062;kTon(c,o,t+w,{a:'sawtooth',f:360+i*26,z:230+i*18,l:.06,v:.09,lp:2200});kRau(c,o,t+w+.015,{f:1500+i*130,z:4000,q:1.7,l:.13,v:.14,an:.03})}return .6},
   isa(c,o,t){kRau(c,o,t,{f:5200,z:1900,q:1.2,l:.55,v:.13,an:.14});[2093,2489,3136,3729,2794,4186].forEach((f,i)=>kMetall(c,o,t+.05+i*.065,f,[[1,1,1],[1.34,.5,.7],[2.1,.25,.4]],.32,.05));kRau(c,o,t+.45,{b:'highpass',f:4500,l:.07,v:.16});return .85},
   orik(c,o,t){kRau(c,o,t,{b:'highpass',f:2200,l:.07,v:.42});kRau(c,o,t+.01,{b:'lowpass',f:2400,z:220,l:.75,v:.6});kTon(c,o,t,{f:210,z:55,l:.5,v:.42});[.2,.34,.52].forEach((w,i)=>kRau(c,o,t+w,{b:'lowpass',f:650-i*120,l:.3,v:.3-i*.07,an:.04}));return .9},
+  bereit(c,o,t){kRau(c,o,t,{f:900,z:3600,q:1.6,l:.16,v:.1,an:.12});[[.1,880],[.2,1319]].forEach(([w,f])=>{kMetall(c,o,t+w,f,GL,.3,.12);kTon(c,o,t+w,{a:'triangle',f,l:.2,v:.08,an:.01})});return .5},
+  tafel(c,o,t){[0,.07,.16,.24].forEach((w,i)=>kRau(c,o,t+w,{b:'highpass',f:2600+i*700,l:.07+i%2*.05,v:.16,an:.015}));kRau(c,o,t+.33,{f:1800,q:1.5,l:.05,v:.25});return .45},
   rang(c,o,t){[[0,392,.13],[.14,392,.13],[.28,392,.13],[.42,523,.3]].forEach(([w,f,l])=>{kBlech(c,o,t+w,f,l,.16);kBlech(c,o,t+w,f/2,l,.09)});[523,659,784,1047].forEach(f=>kBlech(c,o,t+.76,f,.95,.085));[0,.42,.76].forEach(w=>{kTon(c,o,t+w,{f:180,z:75,l:.3,v:.3});kRau(c,o,t+w,{b:'lowpass',f:600,l:.1,v:.2})});[1568,2093,2637,3136].forEach((f,i)=>kMetall(c,o,t+.85+i*.09,f,GL,.5,.04));return 1.75}
 };
 
 /* Ausgleich, damit alles gleich laut wirkt */
-var KV={burg:0.43,kas:0.45,schm:0.5,held:0.5,sch:0.52,mine:0.76,turm:0.72,arena:0.39,stern1:0.79,stern2:0.77,stern3:0.68,katze:3.94,drache:0.45,sonne:1.45,mond:1.14,bull:0.43,runa:1.01,falk:2.4,isa:1.29,orik:0.31,rang:0.65};
+var KV={burg:0.43,kas:0.45,schm:0.5,held:0.5,sch:0.52,mine:0.76,turm:0.72,arena:0.39,stern1:0.79,stern2:0.77,stern3:0.68,katze:3.94,drache:0.45,sonne:1.45,mond:1.14,bull:0.43,runa:1.01,falk:2.4,isa:1.29,orik:0.31,rang:0.65,bereit:0.6,tafel:0.8};
 /* Spielt Klänge ab, jeder mit eigener Verzögerung. Ein neuer Aufruf blendet den alten aus. Hängt am Schalter „Geräusche“ */
 var KALT=null;
 function klang(...L){
